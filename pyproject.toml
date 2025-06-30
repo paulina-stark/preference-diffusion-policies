@@ -11,3 +11,7 @@ dependencies = [
     "mujoco",
     "numpy"
 ]
+
+[tool.setuptools.packages.find]
+include = ["diffuse_tomatoes"]
+

@@ -28,15 +28,19 @@ class MyMujocoEnv(gym.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         mujoco.mj_resetData(self.model, self.data)
-        return self._get_obs(), {}
+        obs = self._get_obs()
+        info = {}
+        return obs, info
 
     def step(self, action):
         self.data.ctrl[:] = action
         mujoco.mj_step(self.model, self.data)
         obs = self._get_obs()
         reward = 0.0
-        done = False
-        return obs, reward, done, {}
+        terminated = False
+        truncated = False
+        info = {}
+        return obs, reward, terminated, truncated, info
 
     def _get_obs(self):
         return np.concatenate([self.data.qpos, self.data.qvel])

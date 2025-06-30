@@ -1,6 +1,0 @@
-Sun Jun 22 14:41:42 2025
-WARNING: File size over 2GB is not supported. File: '/home/paulina/diffuse.tomatoes/scripts/../mujoco_envs/../assets/z1_with_gripper.xml'
-
-Sun Jun 22 15:16:32 2025
-WARNING: File size over 2GB is not supported. File: '/home/paulina/diffuse.tomatoes/scripts/../mujoco_envs/../assets/z1_with_gripper.xml'
-
