@@ -68,7 +68,8 @@
                     mass="0.288758" diaginertia="0.00018333 0.000147464 0.000146786"/>
                   <joint name="joint6" axis="1 0 0" range="-2.79253 2.79253"/>
                   <geom class="visual" mesh="z1_Link06"/>
-                  <geom size="0.0325 0.0255" pos="0.0255 0 0" quat="1 0 1 0" class="collision"/>
+		  <geom size="0.0325 0.0255" pos="0.0255 0 0" quat="1 0 1 0" class="collision"/>
+		  <site name="attachment_site" pos="0 0 0" size="0.005" />
                 </body>
               </body>
             </body>

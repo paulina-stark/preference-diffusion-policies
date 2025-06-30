@@ -1,0 +1,19 @@
+<mujoco model="cube">
+  <compiler angle="radian" coordinate="local"/>
+
+  <default>
+    <geom type="box" size="0.03 0.03 0.03" rgba="1 0 0 1" condim="3" friction="1 0.005 0.0001"/>
+  </default>
+
+  <worldbody>
+    <!-- Ground plane -->
+    <geom name="ground" type="plane" size="1 1 0.1" rgba="0.2 0.2 0.2 1"/>
+
+    <!-- Cube body -->
+    <body name="cube" pos="0.3 0 0.1">
+      <geom name="cube_geom"/>
+      <joint name="cube_free" type="free"/>
+    </body>
+  </worldbody>
+</mujoco>
+

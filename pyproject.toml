@@ -1,0 +1,13 @@
+[project]
+name = "diffuse-tomatoes"
+version = "0.1.0"
+description = "Self-improving diffusion policies for robotic tomato picking using the Unitree Z1 arm"
+readme = "README.md"
+requires-python = ">=3.12"
+
+# Project dependencies
+dependencies = [
+    "gymnasium[mujoco]",
+    "mujoco",
+    "numpy"
+]
