@@ -2,7 +2,7 @@ import sys
 import os
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
-from mujoco_envs.MyMujocoEnv import MyMujocoEnv
+from diffuse_tomatoes.envs.MyMujocoEnv import MyMujocoEnv
 import numpy as np
 import time
 
@@ -21,7 +21,7 @@ def run_oscillating_test():
         action = np.zeros(env.action_space.shape[0])
         action[act_idx] = ctrl_center + ctrl_amp * np.sin(phase)
 
-        obs, reward, done, _ = env.step(action)
+        obs, reward, terminated, truncated, _ = env.step(action)
 
         env.render()
         time.sleep(dt)

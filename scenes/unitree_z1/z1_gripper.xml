@@ -1,5 +1,5 @@
 <mujoco model="z1">
-  <compiler angle="radian" meshdir="assets"/>
+  <compiler angle="radian" meshdir="unitree_z1/assets"/>
 
   <option integrator="implicitfast"/>
 

@@ -1,10 +1,12 @@
+import sys
+import os
 import mujoco
 from mujoco import viewer
 import numpy as np
 import time
 
 # Load the MJCF model
-model_path = "/home/paulina/mujoco/mujoco_menagerie/unitree_z1/z1_gripper.xml"
+model_path = os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "unitree_z1", "z1_gripper.xml")
 model = mujoco.MjModel.from_xml_path(model_path)
 data = mujoco.MjData(model)
 

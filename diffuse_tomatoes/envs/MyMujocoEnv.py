@@ -10,7 +10,7 @@ class MyMujocoEnv(gym.Env):
 
     def __init__(self):
         super().__init__()
-        model_path = os.path.join(os.path.dirname(__file__), "..", "assets", "mujoco_menagerie", "unitree_z1", "scene.xml")
+        model_path = os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml")
         self.model = mujoco.MjModel.from_xml_path(model_path)
         self.data = mujoco.MjData(self.model)
 
