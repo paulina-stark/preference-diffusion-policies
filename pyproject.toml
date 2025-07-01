@@ -15,3 +15,21 @@ dependencies = [
 [tool.setuptools.packages.find]
 include = ["diffuse_tomatoes"]
 
+[dependency-groups]
+dev = [
+  "pre-commit==3.0.4",
+  "pyright==1.1.338",
+  "ruff==0.7.1"
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# D -- pydocstyle
+# I -- isort
+select = ["D", "I"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
