@@ -27,7 +27,11 @@ class MyMujocoEnv(gym.Env):
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
-        mujoco.mj_resetData(self.model, self.data)
+        options = options or {}
+        if "initial_qpos" in options:
+            self.data.qpos[:] = options["initial_qpos"]
+        else:
+            mujoco.mj_resetData(self.model, self.data)
         obs = self._get_obs()
         info = {}
         return obs, info
