@@ -1,7 +1,9 @@
 <mujoco model="z1_scene">
-  <include file="unitree_z1/z1_gripper.xml"/>
-  <include file="colored_cubes.xml"/>
+  <!-- <option integrator="RK4" timestep="0.002"/> -->
+
+  <include file="unitree_z1/z1_gripper_original.xml"/>
   <include file="scene_structure.xml"/>
+  <include file="colored_cubes.xml"/>
 
   <statistic center="0 0 0.1" extent="0.6"/>
 
@@ -20,5 +22,9 @@
               texrepeat="5 5" reflectance="0.2"/>
   </asset>
 
+  <worldbody>
+    <camera name="overview_cam" pos="-1.414 0.000 1.414" xyaxes="0.000 -1.000 0.000  0.707 0.000 0.707"/>
+  </worldbody>
+  
 </mujoco>
 
