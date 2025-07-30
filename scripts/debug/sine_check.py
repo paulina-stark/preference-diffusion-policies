@@ -5,10 +5,10 @@ from diffuse_tomatoes.envs.MyMujocoEnv import MyMujocoEnv
 
 CONTROL_HZ = 500            # Control frequency in Hz
 CONTROL_DT = 1.0 / CONTROL_HZ
-DURATION = 10               # Test duration in seconds
-JOINT_INDEX = 1             # Index of joint to test
+DURATION = 2               # Test duration in seconds
+JOINT_INDEX = 2           # Index of joint to test
 AMPLITUDE = 0.5             # Amplitude of sine input (rad or Nm)
-FREQUENCY = 0.5             # Frequency in Hz
+FREQUENCY = 0.5 * 4            # Frequency in Hz
 RENDER_EVERY_N_STEPS = 10  # Reduce render frequency
 
 def run_sine_test():
@@ -44,7 +44,7 @@ def run_sine_test():
             if terminated or truncated:
                 obs, _ = env.reset()
 
-            time.sleep(CONTROL_DT)
+            #time.sleep(CONTROL_DT)
 
     except KeyboardInterrupt:
         print("Interrupted by user.")
@@ -65,7 +65,7 @@ def run_sine_test():
         plt.grid(True)
         plt.tight_layout()
         plt.show()
-        plt.savefig("sine_response_joint2.png")
+        plt.savefig("sine_response_joint2_lab_testing.png")
         print("Plot saved to sine_response_joint1.png")
 
 if __name__ == "__main__":

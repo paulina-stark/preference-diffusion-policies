@@ -17,11 +17,6 @@
       <geom type="box" size="0.025 0.025 0.35" pos="-0.55 -0.55 -0.35" rgba="0.3 0.2 0.1 1"/>
     </body>
 
-    <!-- Platform (to avoid collisions of leader arm and table) -->
-    <body name="platform" pos="0 0 0.025">
-      <geom type="box" size="0.28 0.44 0.17" pos="0.45 -0.15 0.01" rgba="0.2 0.2 0.2 1" mass="5"/>
-    </body>
-
     <!-- Room walls -->
     <geom type="box" size="4 0.05 2.0" pos="0  4.05 1.325" rgba="0.8 0.8 0.8 1"/>
     <geom type="box" size="4 0.05 2.0" pos="0 -4.05 1.325" rgba="0.8 0.8 0.8 1"/>

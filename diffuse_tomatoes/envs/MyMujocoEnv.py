@@ -1,9 +1,11 @@
+import os
+
 import gymnasium as gym
-from gymnasium import spaces
 import mujoco
 import mujoco.viewer
 import numpy as np
-import os
+from gymnasium import spaces
+
 
 class MyMujocoEnv(gym.Env):
     metadata = {"render_modes": ["human"], "render_fps": 30}
@@ -13,7 +15,7 @@ class MyMujocoEnv(gym.Env):
         model_path = os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml")
         self.model = mujoco.MjModel.from_xml_path(model_path)
         self.data = mujoco.MjData(self.model)
-        
+
         obs_dim = self.model.nq + self.model.nv
         act_dim = self.model.nu
 
@@ -35,7 +37,7 @@ class MyMujocoEnv(gym.Env):
         visual_options = {}
         self.width = 1700
         self.height = 1000
-        
+
         self.mujoco_renderer = MujocoRenderer(
             self.model,
             self.data,
@@ -62,10 +64,8 @@ class MyMujocoEnv(gym.Env):
         info = {}
         return obs, info
 
-
     def step(self, action):
-        #self.data.ctrl[:] = action
-        self.data.ctrl[:] = self.compute_torque(action)
+        self.data.ctrl[:] = action
         mujoco.mj_step(self.model, self.data)
         obs = self._get_obs()
         reward = 0.0
@@ -73,32 +73,18 @@ class MyMujocoEnv(gym.Env):
         truncated = False
         info = {}
         return obs, reward, terminated, truncated, info
-    
-    def compute_torque(self, desired_joint_angles):
-        joint_angles = self.data.qpos[:self.model.nu]
-        torques = (desired_joint_angles - joint_angles) * 30000  # Proportional control
-        print("torques:", round(torques[0], 3))
-        torques[1:7] = np.zeros(6)  # Set torques for the first 6 joints to zero
-        return torques
 
     def _get_obs(self):
         return np.concatenate([self.data.qpos, self.data.qvel])
 
-    # def render(self, mode="human"):
-    #     if not hasattr(self, "_viewer") or self._viewer is None:
-    #         self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
-
-    #         # Set custom camera after launch
-    #         cam_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, "overview_cam")
-    #         self._viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
-    #         self._viewer.cam.fixedcamid = cam_id
-    #     else:
-    #         self._viewer.sync()
-    def render(self):
-        """
-        Render a frame from the MuJoCo simulation as specified by the render_mode.
-        """
-        return self.mujoco_renderer.render(self.render_mode)
+    def render(self, mode="human", debug=False):
+        if debug:
+            if not hasattr(self, "_viewer") or self._viewer is None:
+                self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
+            else:
+                self._viewer.sync()
+        else:
+            return self.mujoco_renderer.render(self.render_mode)
 
     def close(self):
         pass

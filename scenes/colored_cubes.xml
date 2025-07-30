@@ -1,74 +1,98 @@
 <mujoco model="colored_cubes">
+
+  <!-- Default parameters for all cubes -->
+  <default>
+    <default class="cube">
+      <geom type="box" size="0.015 0.015 0.015"
+            mass="0.5"
+            friction="2 0.01 0.001"
+            contype="1" conaffinity="1"
+            solref="0.005 1"
+          solimp="0.9 0.95 0.001" 
+          condim="6"
+          margin="0.001"/>
+      <joint type="free" damping="0.01" armature="0.01"/>
+    </default>
+  </default>
+
+
+
   <worldbody>
-  
+
     <!-- Red cubes -->
-    <body name="cube_red_1" pos="0.3 -0.01 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="1 0 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_red_1" type="free"/>
+    <body name="cube_red_1" pos="0.37 -0.01 0.2">
+      <geom class="cube" rgba="1 0 0 1"/>
+      <joint class="cube"/>
     </body>
-    <body name="cube_red_2" pos="0.2 -0.37 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="1 0 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_red_2" type="free"/>
+    <body name="cube_red_2" pos="0.47 -0.37 0.2">
+      <geom class="cube" rgba="1 0 0 1"/>
+      <joint class="cube"/>
     </body>
-    <body name="cube_red_3" pos="0.35 -0.2 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="1 0 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_red_3" type="free"/>
+    <body name="cube_red_3" pos="0.35 -0.2 0.2">
+      <geom class="cube" rgba="1 0 0 1"/>
+      <joint class="cube"/>
     </body>
 
     <!-- Green cubes -->
-    <body name="cube_green_1" pos="0.22 -0.15 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="0 1 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_green_1" type="free"/>
+    <body name="cube_green_1" pos="0.22 -0.15 0.2">
+      <geom class="cube" rgba="0 1 0 1"/>
+      <joint class="cube"/>
     </body>
-    <body name="cube_green_2" pos="0.3 -0.47 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="0 1 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_green_2" type="free"/>
+    <body name="cube_green_2" pos="0.3 -0.47 0.2">
+      <geom class="cube" rgba="0 1 0 1"/>
+      <joint class="cube"/>
     </body>
-    <body name="cube_green_3" pos="0.4 -0.3 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="0 1 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_green_3" type="free"/>
+    <body name="cube_green_3" pos="0.4 -0.3 0.2">
+      <geom class="cube" rgba="0 1 0 1"/>
+      <joint class="cube"/>
     </body>
 
     <!-- Blue cubes -->
-    <body name="cube_blue_1" pos="0.13 -0.28 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="0 0 1 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_blue_1" type="free"/>
+    <body name="cube_blue_1" pos="0.23 -0.28 0.2">
+      <geom class="cube" rgba="0 0 1 1"/>
+      <joint class="cube"/>
     </body>
-    <body name="cube_blue_2" pos="0.28 -0.22 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="0 0 1 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_blue_2" type="free"/>
+    <body name="cube_blue_2" pos="0.43 -0.22 0.2">
+      <geom class="cube" rgba="0 0 1 1"/>
+      <joint class="cube"/>
     </body>
 
     <!-- Yellow cubes -->
-    <body name="cube_yellow_1" pos="0.12 -0.1 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="1 1 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_yellow_1" type="free"/>
+    <body name="cube_yellow_1" pos="0.32 -0.1 0.2">
+      <geom class="cube" rgba="1 1 0 1"/>
+      <joint class="cube"/>
     </body>
-    <body name="cube_yellow_2" pos="0.28 -0.12 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="1 1 0 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_yellow_2" type="free"/>
+    <body name="cube_yellow_2" pos="0.48 -0.12 0.2">
+      <geom class="cube" rgba="1 1 0 1"/>
+      <joint class="cube"/>
     </body>
 
     <!-- Orange tester cube -->
-    <body name="cube_orange" pos="0.55 -0.3 1">
-      <geom type="box" size="0.015 0.015 0.015" rgba="0.95 0.4 0.05 1" mass="2"/>
-      <joint armature="0.001"name="cube_free_orange" type="free"/>
+    <body name="cube_orange" pos="0.26 0 0.16">
+      <geom class="cube" rgba="0.95 0.4 0.05 1"/>
+      <joint class="cube"/>
     </body>
 
-    <body name="bowl" pos="0.3 0.4 0">
-      <!-- Base of the bowl-->
-      <geom name="bowl_base" type="box" size="0.10 0.10 0.0001" pos="0 0 0.005" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
+    <!-- gripper check test cube -->
+    <body name="gripper_check_cube" pos="0.163 0 0.19">
+      <geom class="cube" rgba="0.2 0.6 0.6 1"/>
+      <joint class="cube"/>
+    </body>
 
-      <!-- Four walls forming open-top box rim-->
+    <!-- Bowl -->
+    <body name="bowl" pos="0.3 0.4 0">
+      <geom name="bowl_base" type="box" size="0.10 0.10 0.0001" pos="0 0 0.005" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
       <geom name="bowl_wall_front"  type="box" size="0.10 0.005 0.05" pos="0  0.10 0.05" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
       <geom name="bowl_wall_back"   type="box" size="0.10 0.005 0.05" pos="0 -0.10 0.05" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
       <geom name="bowl_wall_right"  type="box" size="0.005 0.10 0.05" pos="0.10 0 0.05" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
       <geom name="bowl_wall_left"   type="box" size="0.005 0.10 0.05" pos="-0.10 0 0.05" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
     </body>
-
-
+    
+    <!-- Elevation platform-->
+    <body name="platform" pos="0.3 0 0">
+      <geom name="platform" type="box" size="0.2 0.4 0.01" pos="0.075 -0.2 0.13" rgba="0.2 0.2 0.2 1" contype="1" conaffinity="1"/>
+    </body>
 
 
   </worldbody>
 </mujoco>
-

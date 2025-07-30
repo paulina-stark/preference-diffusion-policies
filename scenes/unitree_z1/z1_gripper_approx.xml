@@ -1,34 +1,22 @@
 <mujoco model="z1">
   <compiler angle="radian" meshdir="unitree_z1/assets"/>
 
-  <option integrator="implicitfast"/>
+  <option integrator="implicitfast" timestep="0.002"/>
 
   <default>
     <default class="z1">
-      <joint damping="0.1" armature="0" frictionloss="0"/>
-      <!-- <general biastype="affine" gainprm="4000" biasprm="0 -1000 -100" forcerange="-6000 6000"/> -->
+      <joint damping="0.8" armature="0.001" frictionloss="1"/>
+      <general biastype="affine" gainprm="1020" biasprm="0 -1020 -20" forcerange="-30 30"/>
       <default class="visual">
-        <geom type="mesh" group="2" contype="0" conaffinity="0"/>
+        <geom type="mesh" group="2" contype="1" conaffinity="2"/>
       </default>
       <default class="collision">
-        <geom type="cylinder" group="3" mass="0" density="0"/>
+        <geom type="cylinder" group="3" mass="0" density="0" friction="1 0.005 0.0001"/>
         <default class="z1_gripper_stator_collision">
           <geom pos="0.051 0 0" type="mesh"/>
         </default>
-        <default class="z1_gripper_stator_pad_collision_1">
-          <geom type="box" size="0.014 0.015 0.004" pos="0.186 -0.015 -0.0125"/>
-        </default>
-        <default class="z1_gripper_stator_pad_collision_2">
-          <geom type="box" size="0.014 0.015 0.004" pos="0.186 0.015 -0.0125"/>
-        </default>
         <default class="z1_gripper_mover_collision">
           <geom type="mesh"/>
-        </default>
-        <default class="z1_gripper_mover_pad_collision_1">
-          <geom type="box" size="0.014 0.015 0.004" pos="0.086 -0.015 -0.0055"/>
-        </default>
-        <default class="z1_gripper_mover_pad_collision_2">
-          <geom type="box" size="0.014 0.015 0.004" pos="0.086 0.015 -0.0055"/>
         </default>
       </default>
     </default>
@@ -43,18 +31,7 @@
     <mesh file="z1_Link05.stl"/>
     <mesh file="z1_Link06.stl"/>
     <mesh file="z1_GripperStator.stl"/>
-    <mesh file="z1_GripperStator_col_1.stl"/>
-    <mesh file="z1_GripperStator_col_2.stl"/>
-    <mesh file="z1_GripperStator_col_3.stl"/>
-    <mesh file="z1_GripperStator_col_4.stl"/>
-    <mesh file="z1_GripperStator_col_5.stl"/>
-    <mesh file="z1_GripperStator_col_6.stl"/>
     <mesh file="z1_GripperMover.stl"/>
-    <mesh file="z1_GripperMover_col_1.stl"/>
-    <mesh file="z1_GripperMover_col_2.stl"/>
-    <mesh file="z1_GripperMover_col_3.stl"/>
-    <mesh file="z1_GripperMover_col_4.stl"/>
-    <mesh file="z1_GripperMover_col_5.stl"/>
   </asset>
 
   <worldbody>
@@ -95,32 +72,22 @@
                 <joint name="joint5" axis="0 0 1" range="-1.3439 1.3439"/>
                 <geom class="visual" mesh="z1_Link05"/>
                 <body name="link06" pos="0.0492 0 0">
+                    <site name="rangefinder_1" euler="0 1.57 0" pos="0.15 0 0"/>
                   <inertial pos="0.0241569 -0.00017355 -0.00143876" quat="0.998779 0.0457735 -0.00663717 0.0173548"
                     mass="0.288758" diaginertia="0.00018333 0.000147464 0.000146786"/>
                   <joint name="joint6" axis="1 0 0" range="-2.79253 2.79253"/>
                   <geom class="visual" mesh="z1_Link06"/>
                   <geom size="0.0325 0.0255" pos="0.0255 0 0" quat="1 0 1 0" class="collision"/>
-                  <geom pos="0.051 0 0" type="mesh" mesh="z1_GripperStator" class="visual"/>
-                  <geom class="z1_gripper_stator_collision" mesh="z1_GripperStator_col_1"/>
-                  <geom class="z1_gripper_stator_collision" mesh="z1_GripperStator_col_2"/>
-                  <geom class="z1_gripper_stator_collision" mesh="z1_GripperStator_col_3"/>
-                  <geom class="z1_gripper_stator_collision" mesh="z1_GripperStator_col_4"/>
-                  <geom class="z1_gripper_stator_collision" mesh="z1_GripperStator_col_5"/>
-                  <geom class="z1_gripper_stator_collision" mesh="z1_GripperStator_col_6"/>
-                  <geom class="z1_gripper_stator_pad_collision_1"/>
-                  <geom class="z1_gripper_stator_pad_collision_2"/>
+                  <geom pos="0.11 0 -0.02" size="0.02 0.02 0.01" type="box" euler="0 0.4 0" rgba="0.6 0.2 0.2 1" name="gripper_stator_box1" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                  <geom pos="0.145 0 -0.029" size="0.035 0.02 0.01" type="box" euler="0 0 0" rgba="0.3 0.2 0.2 1" name="gripper_stator_box2" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                  <geom pos="0.175 0 -0.022" size="0.02 0.02 0.01" type="box" euler="0 -0.2 0" rgba="0.9 0.4 0.2 1" name="gripper_stator_box3" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
                   <body name="gripperMover" pos="0.1 0 0">
                     <inertial pos="0.0132063 0.00476708 0.00380534" quat="0.0631093 0.669067 -0.0615783 0.737953"
                       mass="0.276213" diaginertia="0.000359044 0.000270888 0.000172378"/>
                     <joint name="jointGripper" axis="0 1 0" range="-1.51844 0"/>
-                    <geom type="mesh" mesh="z1_GripperMover" class="visual"/>
-                    <geom class="z1_gripper_mover_collision" mesh="z1_GripperMover_col_1"/>
-                    <geom class="z1_gripper_mover_collision" mesh="z1_GripperMover_col_2"/>
-                    <geom class="z1_gripper_mover_collision" mesh="z1_GripperMover_col_3"/>
-                    <geom class="z1_gripper_mover_collision" mesh="z1_GripperMover_col_4"/>
-                    <geom class="z1_gripper_mover_collision" mesh="z1_GripperMover_col_5"/>
-                    <geom class="z1_gripper_mover_pad_collision_1"/>
-                    <geom class="z1_gripper_mover_pad_collision_2"/>
+                    <geom pos="0.01 0 0.015" size="0.02 0.02 0.01" type="box" euler="0 -0.4 0" rgba="0.6 0.2 0.2 1" name="gripper_mover_box1" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                    <geom pos="0.045 0 0.02" size="0.035 0.02 0.01" type="box" euler="0 0 0" rgba="0.3 0.2 0.2 1" name="gripper_mover_box2" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                    <geom pos="0.07 0 0.012" size="0.02 0.02 0.01" type="box" euler="0 0.4 0" rgba="0.9 0.4 0.2 1" name="gripper_mover_box3" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
                   </body>
                 </body>
               </body>
@@ -131,25 +98,19 @@
     </body>
   </worldbody>
 
-  <actuator>
-    <motor gear="1" name="motor1" joint="joint1" ctrlrange="-2.61799 2.61799"/>
-    <motor gear="1" name="motor2" joint="joint2" ctrlrange="0 2.96706"/>
-    <motor gear="1" name="motor3" joint="joint3" ctrlrange="-2.87979 0"/>
-    <motor gear="1" name="motor4" joint="joint4" ctrlrange="-1.51844 1.51844"/>
-    <motor gear="1" name="motor5" joint="joint5" ctrlrange="-1.3439 1.3439"/>
-    <motor gear="1" name="motor6" joint="joint6" ctrlrange="-2.79253 2.79253"/>
-    <motor gear="1" name="motorGripper" joint="jointGripper" ctrlrange="-1.51844 0"/>
-  </actuator>
+  <sensor>
+      <rangefinder name="rangefinder_1" site="rangefinder_1"/>
+  </sensor>
 
-  <!-- <actuator>
+  <actuator>
     <general class="z1" name="motor1" joint="joint1" ctrlrange="-2.61799 2.61799"/>
     <general class="z1" name="motor2" joint="joint2" ctrlrange="0 2.96706" forcerange="-60 60" gainprm="1500"
       biasprm="0 -1500 -150"/>
-    <general class="z1" name="motor3" joint="joint3" ctrlrange="-2.87979 0"/>
+    <general class="z1" name="motor3" joint="joint3" ctrlrange="-2.87979 0" gainprm="1020" biasprm="0 -1020 -10"/>
     <general class="z1" name="motor4" joint="joint4" ctrlrange="-1.51844 1.51844"/>
     <general class="z1" name="motor5" joint="joint5" ctrlrange="-1.3439 1.3439"/>
     <general class="z1" name="motor6" joint="joint6" ctrlrange="-2.79253 2.79253"/>
-    <general class="z1" name="motorGripper" joint="jointGripper" ctrlrange="-1.51844 0"/>
-  </actuator> -->
+    <general class="z1" name="motorGripper" joint="jointGripper" ctrlrange="-1.51844 0" gainprm="800" biasprm="0 -800 -20" forcerange="-150 150"/>
+  </actuator>
 
 </mujoco>
