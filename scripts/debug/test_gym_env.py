@@ -2,12 +2,12 @@ import sys
 import os
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
-from diffuse_tomatoes.envs.MyMujocoEnv import MyMujocoEnv
+from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
 import numpy as np
 import time
 
 def run_oscillating_test():
-    env = MyMujocoEnv()
+    env = Z1TeleopEnv()
     obs, _ = env.reset()
 
     dt = env.model.opt.timestep
@@ -30,7 +30,7 @@ def run_oscillating_test():
     env.close()
 
 def run_static_test():
-    env = MyMujocoEnv()
+    env = Z1TeleopEnv()
     obs, _ = env.reset()
 
     for i in range(5000):

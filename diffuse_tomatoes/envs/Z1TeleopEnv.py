@@ -7,7 +7,7 @@ import numpy as np
 from gymnasium import spaces
 
 
-class MyMujocoEnv(gym.Env):
+class Z1TeleopEnv(gym.Env):
     metadata = {"render_modes": ["human"], "render_fps": 30}
 
     def __init__(self):

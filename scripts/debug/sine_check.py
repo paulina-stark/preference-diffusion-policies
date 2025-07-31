@@ -1,7 +1,7 @@
 import time
 import numpy as np
 import matplotlib.pyplot as plt
-from diffuse_tomatoes.envs.MyMujocoEnv import MyMujocoEnv
+from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
 
 CONTROL_HZ = 500            # Control frequency in Hz
 CONTROL_DT = 1.0 / CONTROL_HZ
@@ -12,7 +12,7 @@ FREQUENCY = 0.5 * 4            # Frequency in Hz
 RENDER_EVERY_N_STEPS = 10  # Reduce render frequency
 
 def run_sine_test():
-    env = MyMujocoEnv()
+    env = Z1TeleopEnv()
     obs, _ = env.reset()
 
     num_steps = int(DURATION * CONTROL_HZ)

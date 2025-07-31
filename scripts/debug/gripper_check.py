@@ -1,7 +1,7 @@
 import time
 import numpy as np
 import matplotlib.pyplot as plt
-from diffuse_tomatoes.envs.MyMujocoEnv import MyMujocoEnv
+from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
 
 CONTROL_HZ = 500
 CONTROL_DT = 1.0 / CONTROL_HZ
@@ -22,7 +22,7 @@ SINE_T_VALS = np.linspace(0, DURATION, SINE_STEPS)
 SINE_SIGNAL = AMPLITUDE * np.sin(2 * np.pi * FREQUENCY * SINE_T_VALS)
 
 def run_gripper_test():
-    env = MyMujocoEnv()
+    env = Z1TeleopEnv()
     action = np.zeros(env.model.nu)
     action[GRIPPER_JOINT_INDEX] = -0.7
     qpos = env.data.qpos.copy()

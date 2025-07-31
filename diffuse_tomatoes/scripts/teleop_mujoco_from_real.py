@@ -1,10 +1,10 @@
 import time
 import numpy as np
-from diffuse_tomatoes.envs.MyMujocoEnv import MyMujocoEnv
+from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
 from diffuse_tomatoes.scripts.leader_reader import LeaderArmInterface
 
 def run_teleop():
-    env = MyMujocoEnv()
+    env = Z1TeleopEnv()
     leader = LeaderArmInterface()
 
     try:
