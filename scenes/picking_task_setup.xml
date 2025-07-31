@@ -1,0 +1,52 @@
+<mujoco model="picking_task_setup">
+
+  <!-- Default parameters for all branches -->
+  <default>
+    <default class="branch">
+      <geom type="cylinder" 
+            size="0.015 0.08" 
+            quat="0 0 0.7071 0.7071"
+            friction="2 0.01 0.001"
+            contype="1" conaffinity="1"
+            solref="0.005 1"
+            solimp="0.9 0.95 0.001" 
+            condim="6"
+            margin="0.001"/>
+      <joint type="free" damping="0.01" armature="0.01"/>
+    </default>
+  </default>
+
+  <worldbody>
+
+    <!-- "trunk" -->
+    <body name="pillar" pos="0.4 0 0.3">
+      <geom type="cylinder" size="0.02 0.3" rgba="0.5 0.5 0.5 1"/>
+    </body>
+
+    <!-- "branch"1 - red -->
+    <body name="branch1" pos="0.4 0.1 0.3">
+      <joint class="branch"/>
+      <geom name="branch1_geom" class="branch" rgba="0.8 0.1 0.1 1"/>
+    </body>
+
+    <!-- "branch"2 - green -->
+    <body name="branch2" pos=".4 -0.1 0.35">
+      <joint class="branch"/>
+      <geom name="branch2_geom" class="branch" rgba="0.1 0.8 0.1 1"/>
+    </body>
+
+    <!-- "branch"3 - blue -->
+    <body name="branch3" pos=".4 0.1 0.5">
+      <joint class="branch"/>
+      <geom name="branch3_geom" class="branch" rgba="0.1 0.1 0.8 1"/>
+    </body>
+  </worldbody>
+
+  <equality>
+    <!-- Weld branches to pillar -->
+    <weld name="weld_branch1" body1="pillar" body2="branch1"/>
+    <weld name="weld_branch2" body1="pillar" body2="branch2"/>
+    <weld name="weld_branch3" body1="pillar" body2="branch3"/>
+  </equality>
+
+</mujoco>

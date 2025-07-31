@@ -5,6 +5,7 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 from gymnasium import spaces
+from diffuse_tomatoes.envs import detach_branches
 
 
 class Z1TeleopEnv(gym.Env):
@@ -15,6 +16,26 @@ class Z1TeleopEnv(gym.Env):
         model_path = os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml")
         self.model = mujoco.MjModel.from_xml_path(model_path)
         self.data = mujoco.MjData(self.model)
+
+        self.branch_geoms = {
+            "branch1": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch1_geom"),
+            "branch2": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch2_geom"),
+            "branch3": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch3_geom"),
+        }
+
+        self.welds = {
+            "branch1": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, "weld_branch1"),
+            "branch2": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, "weld_branch2"),
+            "branch3": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, "weld_branch3"),
+        }
+
+        self.gripper_geom_ids = [
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+            for name in [
+                "gripper_stator_box1", "gripper_stator_box2", "gripper_stator_box3",
+                "gripper_mover_box1", "gripper_mover_box2", "gripper_mover_box3"
+            ]
+        ]
 
         obs_dim = self.model.nq + self.model.nv
         act_dim = self.model.nu
@@ -67,6 +88,7 @@ class Z1TeleopEnv(gym.Env):
     def step(self, action):
         self.data.ctrl[:] = action
         mujoco.mj_step(self.model, self.data)
+        detach_branches.detach_on_force(self.model, self.data, self.branch_geoms, self.welds, self.gripper_geom_ids)   
         obs = self._get_obs()
         reward = 0.0
         terminated = False

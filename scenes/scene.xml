@@ -5,7 +5,7 @@
 
   <include file="unitree_z1/z1_gripper_approx.xml"/>
   <include file="scene_structure.xml"/>
-  <include file="colored_cubes.xml"/>
+  <include file="picking_task_setup.xml"/>
   
   <statistic center="0 0 0.1" extent="0.6"/>
 
