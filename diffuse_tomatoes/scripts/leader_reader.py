@@ -72,6 +72,11 @@ class LeaderArmInterface:
             offset = OFFSETS[servo_id]
             angle_rad = offset.offset_rad + angle_rad * offset.scaling_factor
             angle_rad = angle_rad % (2 * math.pi) - math.pi
+            
+            # Discretize gripper position into binary states
+            if servo_id == 7:
+                angle_rad = -2 if angle_rad < -0.25 else 0.05
+
             joint_angles.append(angle_rad)
 
         return joint_angles
