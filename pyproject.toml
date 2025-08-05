@@ -1,5 +1,5 @@
 [project]
-name = "diffuse-tomatoes"
+name = "diffuse_tomatoes"
 version = "0.1.0"
 description = "Self-improving diffusion policies for robotic tomato picking using the Unitree Z1 arm"
 readme = "README.md"
@@ -9,7 +9,9 @@ requires-python = ">=3.12"
 dependencies = [
     "gymnasium[mujoco]",
     "mujoco",
-    "numpy"
+    "numpy",
+    "diffusion_policy",
+    "feetech-servo-sdk"
 ]
 
 [tool.setuptools.packages.find]
@@ -33,3 +35,6 @@ select = ["D", "I"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.uv.sources]
+diffusion_policy = { path = "./external/diffusion_policy", editable = true }
