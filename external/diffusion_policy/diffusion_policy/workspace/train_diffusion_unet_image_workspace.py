@@ -16,23 +16,26 @@ from torch.utils.data import DataLoader
 import copy
 import random
 import wandb
+import pickle
 import tqdm
 import numpy as np
 import shutil
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 from diffusion_policy.policy.diffusion_unet_image_policy import DiffusionUnetImagePolicy
-from diffusion_policy.dataset.base_dataset import BaseImageDataset
+from diffusion_policy.dataset.base_dataset import BaseImageDataset, BaseDataset
 from diffusion_policy.env_runner.base_image_runner import BaseImageRunner
 from diffusion_policy.common.checkpoint_util import TopKCheckpointManager
 from diffusion_policy.common.json_logger import JsonLogger
 from diffusion_policy.common.pytorch_util import dict_apply, optimizer_to
 from diffusion_policy.model.diffusion.ema_model import EMAModel
 from diffusion_policy.model.common.lr_scheduler import get_scheduler
+from accelerate import Accelerator
 
 OmegaConf.register_new_resolver("eval", eval, replace=True)
 
 class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
     include_keys = ['global_step', 'epoch']
+    exclude_keys = tuple()
 
     def __init__(self, cfg: OmegaConf, output_dir=None):
         super().__init__(cfg, output_dir=output_dir)
@@ -50,9 +53,20 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         if cfg.training.use_ema:
             self.ema_model = copy.deepcopy(self.model)
 
-        # configure training state
-        self.optimizer = hydra.utils.instantiate(
-            cfg.optimizer, params=self.model.parameters())
+        obs_encorder_lr = cfg.optimizer.lr
+        if cfg.policy.obs_encoder.pretrained:
+            obs_encorder_lr *= 0.1
+            print('==> reduce pretrained obs_encorder\'s lr')
+        obs_encorder_params = list()
+        for param in self.model.obs_encoder.parameters():
+            if param.requires_grad:
+                obs_encorder_params.append(param)
+        print(f'obs_encorder params: {len(obs_encorder_params)}')
+        param_groups = [
+            {'params': self.model.model.parameters()},
+            {'params': obs_encorder_params, 'lr': obs_encorder_lr}
+        ]
+        self.optimizer = hydra.utils.instantiate(cfg.optimizer, params=param_groups)
 
         # configure training state
         self.global_step = 0
@@ -61,23 +75,51 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
     def run(self):
         cfg = copy.deepcopy(self.cfg)
 
+        accelerator = Accelerator(log_with="wandb", mixed_precision=cfg.training.mixed_precision)
+        wandb_cfg = OmegaConf.to_container(cfg.logging, resolve=True)
+        wandb_cfg.pop('project')
+        accelerator.init_trackers(
+            project_name=cfg.logging.project,
+            config=OmegaConf.to_container(cfg, resolve=True),
+            init_kwargs={"wandb": wandb_cfg}
+        )
+
+        assert not (cfg.training.resume and cfg.training.finetune_checkpoint_path is not None)
         # resume training
         if cfg.training.resume:
             lastest_ckpt_path = self.get_checkpoint_path()
             if lastest_ckpt_path.is_file():
-                print(f"Resuming from checkpoint {lastest_ckpt_path}")
+                accelerator.print(f"Resuming from checkpoint {lastest_ckpt_path}")
                 self.load_checkpoint(path=lastest_ckpt_path)
+
+        # finetune pre-trained policy
+        if cfg.training.finetune_checkpoint_path is not None:
+            finetune_ckpt_path = pathlib.Path(cfg.training.finetune_checkpoint_path)
+            accelerator.print(f"Finetune from checkpoint {finetune_ckpt_path}")
+            self.load_checkpoint(path=finetune_ckpt_path, exclude_keys=["optimizer"], include_keys=tuple())
 
         # configure dataset
         dataset: BaseImageDataset
         dataset = hydra.utils.instantiate(cfg.task.dataset)
-        assert isinstance(dataset, BaseImageDataset)
+        assert isinstance(dataset, BaseImageDataset) or isinstance(dataset, BaseDataset)
         train_dataloader = DataLoader(dataset, **cfg.dataloader)
-        normalizer = dataset.get_normalizer()
+        shape_meta = dataset.shape_meta
+
+        # compute normalizer on the main process and save to disk
+        normalizer_path = os.path.join(self.output_dir, 'normalizer.pkl')
+        if accelerator.is_main_process:
+            normalizer = dataset.get_normalizer()
+            pickle.dump(normalizer, open(normalizer_path, 'wb'))
+
+        # load normalizer on all processes
+        accelerator.wait_for_everyone()
+        normalizer = pickle.load(open(normalizer_path, 'rb'))
 
         # configure validation dataset
         val_dataset = dataset.get_validation_dataset()
         val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
+        print('train dataset:', len(dataset), 'train dataloader:', len(train_dataloader))
+        print('val dataset:', len(val_dataset), 'val dataloader:', len(val_dataloader))
 
         self.model.set_normalizer(normalizer)
         if cfg.training.use_ema:
@@ -110,17 +152,17 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
             output_dir=self.output_dir)
         assert isinstance(env_runner, BaseImageRunner)
 
-        # configure logging
-        wandb_run = wandb.init(
-            dir=str(self.output_dir),
-            config=OmegaConf.to_container(cfg, resolve=True),
-            **cfg.logging
-        )
-        wandb.config.update(
-            {
-                "output_dir": self.output_dir,
-            }
-        )
+        # # configure logging
+        # wandb_run = wandb.init(
+        #     dir=str(self.output_dir),
+        #     config=OmegaConf.to_container(cfg, resolve=True),
+        #     **cfg.logging
+        # )
+        # wandb.config.update(
+        #     {
+        #         "output_dir": self.output_dir,
+        #     }
+        # )
 
         # configure checkpoint
         topk_manager = TopKCheckpointManager(
@@ -129,11 +171,19 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         )
 
         # device transfer
-        device = torch.device(cfg.training.device)
-        self.model.to(device)
+        # device = torch.device(cfg.training.device)
+        # self.model.to(device)
+        # if self.ema_model is not None:
+        #     self.ema_model.to(device)
+        # optimizer_to(self.optimizer, device)
+
+        # accelerator
+        train_dataloader, val_dataloader, self.model, self.optimizer, lr_scheduler = accelerator.prepare(
+            train_dataloader, val_dataloader, self.model, self.optimizer, lr_scheduler
+        )
+        device = self.model.device
         if self.ema_model is not None:
             self.ema_model.to(device)
-        optimizer_to(self.optimizer, device)
 
         # save batch for sampling
         train_sampling_batch = None
@@ -151,6 +201,8 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         log_path = os.path.join(self.output_dir, 'logs.json.txt')
         with JsonLogger(log_path) as json_logger:
             for local_epoch_idx in range(cfg.training.num_epochs):
+                self.model.train()
+
                 step_log = dict()
                 # ========= train for this epoch ==========
                 if cfg.training.freeze_encoder:
@@ -163,13 +215,14 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                     for batch_idx, batch in enumerate(tepoch):
                         # device transfer
                         batch = dict_apply(batch, lambda x: x.to(device, non_blocking=True))
-                        if train_sampling_batch is None:
-                            train_sampling_batch = batch
+                        
+                        # always use the latest batch
+                        train_sampling_batch = batch
 
                         # compute loss
-                        raw_loss = self.model.compute_loss(batch)
+                        raw_loss = self.model(batch)
                         loss = raw_loss / cfg.training.gradient_accumulate_every
-                        loss.backward()
+                        accelerator.backward(loss)
 
                         # step optimizer
                         if self.global_step % cfg.training.gradient_accumulate_every == 0:
@@ -179,7 +232,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                         
                         # update ema
                         if cfg.training.use_ema:
-                            ema.step(self.model)
+                            ema.step(accelerator.unwrap_model(self.model))
 
                         # logging
                         raw_loss_cpu = raw_loss.item()
@@ -195,7 +248,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                         is_last_batch = (batch_idx == (len(train_dataloader)-1))
                         if not is_last_batch:
                             # log of last step is combined with validation and rollout
-                            wandb_run.log(step_log, step=self.global_step)
+                            accelerator.log(step_log, step=self.global_step)
                             json_logger.log(step_log)
                             self.global_step += 1
 
@@ -209,7 +262,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                 step_log['train_loss'] = train_loss
 
                 # ========= eval for this epoch ==========
-                policy = self.model
+                policy = accelerator.unwrap_model(self.model)
                 if cfg.training.use_ema:
                     policy = self.ema_model
                 policy.eval()
@@ -220,50 +273,81 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                     # log all
                     step_log.update(runner_log)
 
+                # log action errors in a specific formatc
+                def log_action_mse(step_log, category, pred_action, gt_action):
+                    B, T, _ = pred_action.shape
+                    action_shape_meta = shape_meta['action']
+                    action_shape = sum([action['shape'][0] for action in action_shape_meta.values()])
+                    pred_action = pred_action.view(B, T, -1, action_shape)
+                    gt_action = gt_action.view(B, T, -1, action_shape)
+                    step_log[f"{category}_action_mse_error"] = torch.nn.functional.mse_loss(pred_action, gt_action)
+                    start_idx = 0
+                    end_idx = 0
+                    for key, value in action_shape_meta.items():
+                        end_idx += value['shape'][0]
+                        step_log[f"{category}_action_mse_error_{key}"] = torch.nn.functional.mse_loss(
+                            pred_action[..., start_idx:end_idx], gt_action[..., start_idx:end_idx]
+                        )
+                        start_idx += value['shape'][0]
+
                 # run validation
-                if (self.epoch % cfg.training.val_every) == 0:
+                if (
+                    (self.epoch % cfg.training.val_every) == 0
+                    and len(val_dataloader) > 0
+                    and accelerator.is_main_process
+                ):
                     with torch.no_grad():
-                        val_losses = list()
-                        with tqdm.tqdm(val_dataloader, desc=f"Validation epoch {self.epoch}", 
-                                leave=False, mininterval=cfg.training.tqdm_interval_sec) as tepoch:
+                        gt_actions = list()
+                        pred_actions = list()
+                        with tqdm.tqdm(
+                            val_dataloader,
+                            desc=f"Validation epoch {self.epoch}",
+                            leave=False,
+                            mininterval=cfg.training.tqdm_interval_sec,
+                        ) as tepoch:
                             for batch_idx, batch in enumerate(tepoch):
                                 batch = dict_apply(batch, lambda x: x.to(device, non_blocking=True))
-                                loss = self.model.compute_loss(batch)
-                                val_losses.append(loss)
-                                if (cfg.training.max_val_steps is not None) \
-                                    and batch_idx >= (cfg.training.max_val_steps-1):
+                                gt_actions.append(batch["action"])
+                                pred_actions.append(policy.predict_action(batch["obs"], None)["action_pred"])
+                                if (cfg.training.max_val_steps is not None) and batch_idx >= (
+                                    cfg.training.max_val_steps - 1
+                                ):
                                     break
-                        if len(val_losses) > 0:
-                            val_loss = torch.mean(torch.tensor(val_losses)).item()
-                            # log epoch average validation loss
-                            step_log['val_loss'] = val_loss
+                        if len(pred_actions) > 0:
+                            gt_action = torch.cat(gt_actions, dim=0)
+                            pred_action = torch.cat(pred_actions, dim=0)
+                            log_action_mse(step_log, "val", pred_action, gt_action)
 
                 # run diffusion sampling on a training batch
-                if (self.epoch % cfg.training.sample_every) == 0:
+                if (self.epoch % cfg.training.sample_every) == 0 and accelerator.is_main_process:
                     with torch.no_grad():
                         # sample trajectory from training set, and evaluate difference
                         batch = dict_apply(train_sampling_batch, lambda x: x.to(device, non_blocking=True))
-                        obs_dict = batch['obs']
-                        gt_action = batch['action']
-                        
-                        result = policy.predict_action(obs_dict)
-                        pred_action = result['action_pred']
-                        mse = torch.nn.functional.mse_loss(pred_action, gt_action)
-                        step_log['train_action_mse_error'] = mse.item()
+                        gt_action = batch["action"]
+                        pred_action = policy.predict_action(batch["obs"], None)["action_pred"]
+                        log_action_mse(step_log, "train", pred_action, gt_action)
+
                         del batch
-                        del obs_dict
                         del gt_action
-                        del result
                         del pred_action
-                        del mse
                 
                 # checkpoint
-                if (self.epoch % cfg.training.checkpoint_every) == 0:
+                last_epoch = (self.epoch + 1) == cfg.training.num_epochs
+                checkpoint_epoch = (self.epoch % cfg.training.checkpoint_every) == 0
+                checkpoint_epoch |= last_epoch
+                if checkpoint_epoch and accelerator.is_main_process:
+                    # unwrap the model to save ckpt
+                    model_ddp = self.model
+                    self.model = accelerator.unwrap_model(self.model)
+
                     # checkpointing
                     if cfg.checkpoint.save_last_ckpt:
                         self.save_checkpoint()
                     if cfg.checkpoint.save_last_snapshot:
                         self.save_snapshot()
+                    if last_epoch:
+                        # Checkpoint after the last epoch without saving the optimizer state to reduce model size.
+                        self.save_checkpoint(tag=cfg.task.name, exclude_keys=["optimizer"])
 
                     # sanitize metric names
                     metric_dict = dict()
@@ -278,15 +362,18 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
 
                     if topk_ckpt_path is not None:
                         self.save_checkpoint(path=topk_ckpt_path)
-                # ========= eval end for this epoch ==========
-                policy.train()
 
+                    # recover the DDP model
+                    self.model = model_ddp
+                # ========= eval end for this epoch ==========
                 # end of epoch
                 # log of last step is combined with validation and rollout
-                wandb_run.log(step_log, step=self.global_step)
+                accelerator.log(step_log, step=self.global_step)
                 json_logger.log(step_log)
                 self.global_step += 1
                 self.epoch += 1
+
+        accelerator.end_training()
 
 @hydra.main(
     version_base=None,
