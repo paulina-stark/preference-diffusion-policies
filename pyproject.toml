@@ -7,11 +7,11 @@ requires-python = ">=3.12"
 
 # Project dependencies
 dependencies = [
+    "diffusion_policy",
+    "feetech-servo-sdk",
     "gymnasium[mujoco]",
     "mujoco",
     "numpy",
-    "diffusion_policy",
-    "feetech-servo-sdk"
 ]
 
 [tool.setuptools.packages.find]

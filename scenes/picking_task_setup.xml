@@ -4,12 +4,12 @@
   <default>
     <default class="branch">
       <geom type="cylinder" 
-            size="0.015 0.08" 
+            size="0.008 0.08" 
             quat="0 0 0.7071 0.7071"
-            friction="2 0.01 0.001"
+            friction="0.01 0.01 0.01"
             contype="1" conaffinity="1"
             solref="0.005 1"
-            solimp="0.9 0.95 0.001" 
+            solimp="2.0 2.0 2.0" 
             condim="6"
             margin="0.001"/>
       <joint type="free" damping="0.01" armature="0.01"/>

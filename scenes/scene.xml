@@ -3,7 +3,7 @@
   <option noslip_iterations="5"> </option>
 
 
-  <include file="unitree_z1/z1_gripper_approx.xml"/>
+  <include file="unitree_z1/z1_hook_approx.xml"/>
   <include file="scene_structure.xml"/>
   <include file="picking_task_setup.xml"/>
   

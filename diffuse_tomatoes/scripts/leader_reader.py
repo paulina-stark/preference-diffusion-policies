@@ -75,7 +75,7 @@ class LeaderArmInterface:
             
             # Discretize gripper position into binary states
             if servo_id == 7:
-                angle_rad = -2 if angle_rad < -0.25 else 0.05
+                angle_rad = 0.05 if angle_rad < 0.0 else 0.0
 
             joint_angles.append(angle_rad)
 
