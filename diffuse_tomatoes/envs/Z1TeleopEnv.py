@@ -110,3 +110,6 @@ class Z1TeleopEnv(gym.Env):
 
     def close(self):
         pass
+
+    def get_current_time(self):
+        return self.data.time
