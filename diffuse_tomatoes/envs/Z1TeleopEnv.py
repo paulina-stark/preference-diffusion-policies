@@ -82,9 +82,9 @@ class Z1TeleopEnv(gym.Env):
         info = {}
         return obs, info
 
-    def step(self, action):
+    def step(self, action, nstep=1):
         self.data.ctrl[:] = action
-        mujoco.mj_step(self.model, self.data)
+        mujoco.mj_step(self.model, self.data, nstep=nstep)
         detach_branches.detach_on_force(self.model, self.data, self.branch_geoms, self.welds, self.gripper_geom_ids)
         obs = self._get_obs()
         reward = 0.0
@@ -141,76 +141,6 @@ class Z1TeleopEnv(gym.Env):
         """Return the current simulation time in seconds."""
         return self.data.time
 
-    def calculate_target_poses_for_peduncle(
-        self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], peduncle_geom_name: str, hook_geom_name: str
-    ) -> dict[int, np.ndarray | None]:
-        """Return the pose the target peduncle should be in such that it is grasped by the gripper.
-
-        Args:
-            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
-            peduncle_geom_name: The peduncle geom's name in the scene XML file.
-            hook_geom_name: The hook thumper geom's name in the scene XML file.
-
-        Returns:
-            A mapping from episode id to peduncle geom target pose as a 7-dimensional numpy array ([x, y, z, w, rx, ry, rz]).
-        """
-        # Get the MuJoCo IDs of the relevant geoms.
-        hook_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, hook_geom_name)
-
-        # Calculate where the hook was closed.
-        episode_to_goal_states_in_robot_base_frame = self._get_goal_states_in_robot_base_frame(
-            arm_movement_data, hook_geom_id
-        )
-
-        return episode_to_goal_states_in_robot_base_frame
-
-    def _get_goal_states_in_robot_base_frame(
-        self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], eef_geom_id: int
-    ) -> dict[int, np.ndarray | None]:
-        """Return goal states in the robot's base frame for each episode in the replay buffer.
-
-        The goal state is defined as the state where the last grasp action in the episode is taken.
-
-        Arguments:
-            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
-            eef_geom_id: The hook thumper geom's id in the scene XML file.
-
-        Returns:
-            A dictionary mapping episode ids to the end-effector poses in the robot base's frame.
-            The pose is given as a 7-dimensional numpy array in the format [x, y, z, w, rx, ry, rz].
-            If no goal state can be returned for an epoisode, its dict value is set to None.
-        """
-        kOpenThreshold: float = 1.25
-        kHysteresis: float = 0.05
-
-        return_dict: dict[int, np.ndarray | None] = {}
-
-        original_qpos = self.data.qpos[:7]
-
-        def forwards_kinematic(joint_angles: np.ndarray, eef_geom_id: int):
-            self.data.qpos[:7] = joint_angles
-            mujoco.mj_forward(self.model, self.data)
-            end_effector_pos = self.data.geom_xpos[eef_geom_id]
-            end_effector_mat = self.data.geom_xmat[eef_geom_id].reshape(3, 3)
-            end_effector_rot = Rotation.from_matrix(end_effector_mat).as_quat(scalar_first=True)
-            return np.hstack([end_effector_pos, end_effector_rot])
-
-
-        for episode_id, data in arm_movement_data.items():
-            joint_angle_data, timestamps = data[0], data[1]
-            is_open: bool = False
-            for joint_angles in joint_angle_data:
-                if not is_open:
-                    if joint_angles[-1] < kOpenThreshold:
-                        is_open = True
-                else:
-                    if joint_angles[-1] > kOpenThreshold + kHysteresis:
-                        is_open = False
-                        if joint_angles[1] > 0.6:
-                            robot_base_tform_eef = forwards_kinematic(joint_angles, eef_geom_id)
-                            return_dict[episode_id] = robot_base_tform_eef
-                            continue
-
-        self.data.qpos[:7] = original_qpos
-
-        return return_dict
+    @property
+    def sim_timestep(self):
+        return self.model.opt.timestep
