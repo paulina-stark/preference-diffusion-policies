@@ -88,9 +88,7 @@ class HybridDataset(BaseDataset):
                 group=zarr.group(store)
             )
         
-        self.num_robot = len(
-            set(filter(lambda x: x.startswith("robot"), map(lambda x: x.split("_")[0], shape_meta["obs"].keys())))
-        )
+        self.num_robot = 1
         print(f"Number of robots: {self.num_robot}")
         rgb_keys = list()
         lowdim_keys = list()
@@ -177,7 +175,6 @@ class HybridDataset(BaseDataset):
                 self.timestamp_keys.append(key)
     
         for key in replay_buffer.keys():
-            key = key.split('.')[-1]  # remove 'state.' prefix
             if key.endswith('_demo_start_pose') or key.endswith('_demo_end_pose'):
                 self.sampler_lowdim_keys.append(key)
                 query_key = key.split('_')[0] + '_eef_pos'
@@ -494,11 +491,9 @@ class HybridDataset(BaseDataset):
                 if key.endswith('eef_pos') or key.endswith('eef_rot_axis_angle') or key.endswith('joints_pos'):
                     continue
 
-                key = '_'.join(key.split('_')[1:])  # strip robot{robot_id} from key
+                action_dict[f'{key}'] = data['actions'][f'{key}'].astype(np.float32)
 
-                action_dict[f'robot{robot_id}_{key}'] = data['actions'][f'robot{robot_id}_{key}'].astype(np.float32)
-
-                actions.append(action_dict[f'robot{robot_id}_{key}'])
+                actions.append(action_dict[f'{key}'])
 
             if f'robot{robot_id}_eef_rot_axis_angle' not in self.lowdim_keys and f'robot{robot_id}_eef_rot_axis_angle' in self.lowdim_keys:
                 del obs_dict[f'robot{robot_id}_eef_rot_axis_angle']

@@ -14,21 +14,21 @@ ignore_proprioception: False
 shape_meta: &shape_meta
   # acceptable types: rgb, low_dim
   obs:
-    camera0_rgb:
+    wrist_camera_left:
       shape: [3, 224, 224]
       horizon: ${task.img_obs_horizon} # int
       latency_steps: 0 # float
       down_sample_steps: ${task.obs_down_sample_steps} # int
       type: rgb
       ignore_by_policy: False
-    camera1_rgb:
+    wrist_camera_right:
       shape: [3, 224, 224]
       horizon: ${task.img_obs_horizon} # int
       latency_steps: 0 # float
       down_sample_steps: ${task.obs_down_sample_steps} # int
       type: rgb
       ignore_by_policy: False
-    robot0_joints_pos:
+    joint_pos:
       shape: [7]
       horizon: ${task.low_dim_obs_horizon} # int
       latency_steps: ${eval:'(${task.camera_obs_latency} - ${task.robot_obs_latency}) * ${task.dataset_frequeny}'} # float
@@ -40,20 +40,20 @@ shape_meta: &shape_meta
         loc: 0.0
         scale: 0.01
   action: 
-    robot0_joints_pos:
+    action:
       shape: [7]
       horizon: ${task.action_horizon}
       latency_steps: 0 # float
       down_sample_steps: ${task.obs_down_sample_steps} # int
 
 task_name: &task_name umi
-dataset_path: example_demo_session/dataset.zarr.zip
+dataset_path: test.zarr.zip
 
 env_runner:
   _target_: diffusion_policy.env_runner.real_pusht_image_runner.RealPushTImageRunner
 
 dataset:
-  _target_: diffusion_policy.dataset.umi_dataset.UmiDataset
+  _target_: diffusion_policy.dataset.hybrid_dataset.HybridDataset
   shape_meta: *shape_meta
   dataset_path: ${task.dataset_path}
   cache_dir: null
