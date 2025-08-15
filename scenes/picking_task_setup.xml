@@ -45,7 +45,7 @@
     </body>
 
     <!-- "branch2" - green -->
-    <body name="branch2" pos="0.0 -0.085 0.0">
+    <body name="branch2" pos="0.0 0.085 0.0">
       <joint class="branch" name="joint_of_branch2"/>
       <geom name="branch2_geom" class="branch" rgba="0.1 0.8 0.1 1"/>
     </body>
