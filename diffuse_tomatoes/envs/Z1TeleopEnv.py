@@ -8,8 +8,9 @@ from gymnasium import spaces
 from diffuse_tomatoes.envs import detach_branches
 
 
+
 class Z1TeleopEnv(gym.Env):
-    metadata = {"render_modes": ["human"], "render_fps": 30}
+    """A class that provides a MuJoCo enviroment."""
 
     def __init__(self):
         super().__init__()
@@ -47,29 +48,16 @@ class Z1TeleopEnv(gym.Env):
             shape=(act_dim,),
             dtype=np.float64,
         )
-        self.render_mode = "human"
-        self.camera_name = None
-        self.camera_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, "overview_cam")
 
-        from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
+        self.width = 224
+        self.height = 224
 
-        default_camera_config = None
-        max_geom = 1000
-        visual_options = {}
-        self.width = 1700
-        self.height = 1000
+        self._ctx = mujoco.GLContext(self.width, self.height)
+        self._ctx.make_current()
 
-        self.mujoco_renderer = MujocoRenderer(
-            self.model,
-            self.data,
-            default_camera_config,
-            self.width,
-            self.height,
-            max_geom,
-            self.camera_id,
-            self.camera_name,
-            visual_options,
-        )
+        self._opt = mujoco.MjvOption()
+        self._scn = mujoco.MjvScene(self.model, maxgeom=10_000)
+        self._con = mujoco.MjrContext(self.model, mujoco.mjtFontScale.mjFONTSCALE_150)
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
@@ -97,7 +85,32 @@ class Z1TeleopEnv(gym.Env):
         return obs, reward, terminated, truncated, info
 
     def _get_obs(self):
-        return np.concatenate([self.data.qpos, self.data.qvel])
+        obs = {
+            "state": np.concatenate([self.data.qpos, self.data.qvel]),
+            "joint_pos": self.data.qpos[:7],
+            "joint_vel": self.data.qvel[:7],
+            "wrist_camera_left": self._render_cam("wrist_camera_left").copy(),
+            "wrist_camera_right": self._render_cam("wrist_camera_right").copy(),
+            }
+        return obs
+
+    def _render_cam(self, cam_name):
+        cam = mujoco.MjvCamera()
+        mujoco.mjv_defaultCamera(cam)
+        cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
+        cam.fixedcamid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, cam_name)
+
+        # Update scene from current state
+        mujoco.mjv_updateScene(self.model, self.data, self._opt, None, cam, mujoco.mjtCatBit.mjCAT_ALL, self._scn)
+
+        # Render to offscreen buffer
+        rect = mujoco.MjrRect(0, 0, self.width, self.height)
+        mujoco.mjr_render(rect, self._scn, self._con)
+
+        rgb = np.empty((self.height, self.width, 3), dtype=np.uint8)
+        depth = np.empty((self.height, self.width), dtype=np.float32)
+        mujoco.mjr_readPixels(rgb, depth, rect, self._con)
+        return np.flipud(rgb)  # OpenGL origin is bottom-left
 
     def render(self, mode="human", debug=False):
         if debug:

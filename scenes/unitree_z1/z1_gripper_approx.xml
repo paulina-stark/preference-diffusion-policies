@@ -72,6 +72,8 @@
                 <joint name="joint5" axis="0 0 1" range="-1.3439 1.3439"/>
                 <geom class="visual" mesh="z1_Link05"/>
                 <body name="link06" pos="0.0492 0 0">
+                    <camera name="wrist_camera_left" pos="-0.1 0.1 0.0" xyaxes="0 0 1 0.1 1.0 0.0"/>
+                    <camera name="wrist_camera_right" pos="-0.1 -0.1 0.0" xyaxes="0 0 1 -0.1 1.0 0.0"/>
                     <site name="rangefinder_1" euler="0 1.57 0" pos="0.15 0 0"/>
                   <inertial pos="0.0241569 -0.00017355 -0.00143876" quat="0.998779 0.0457735 -0.00663717 0.0173548"
                     mass="0.288758" diaginertia="0.00018333 0.000147464 0.000146786"/>
