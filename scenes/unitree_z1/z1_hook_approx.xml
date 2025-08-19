@@ -78,15 +78,15 @@
                   <joint name="joint6" axis="1 0 0" range="-2.79253 2.79253"/>
                   <geom class="visual" mesh="z1_Link06"/>
                   <geom size="0.0325 0.0255" pos="0.0255 0 0" quat="1 0 1 0" class="collision"/>
-                  <geom pos="0.23 0 -0.022" size="0.035 0.01 0.01" type="box" euler="0 0 0" rgba="0.3 0.2 0.2 1" name="gripper_stator_box1" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
-                  <geom pos="0.250 0 -0.0015" size="0.01 0.01 0.01" type="box" euler="0 0 0" rgba="0.3 0.9 0.2 1" name="gripper_stator_box2" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                  <geom pos="0.13 0 -0.022" size="0.035 0.01 0.01" type="box" euler="0 0 0" rgba="0.3 0.2 0.2 1" name="gripper_stator_box1" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                  <geom pos="0.15 0 -0.0015" size="0.01 0.01 0.01" type="box" euler="0 0 0" rgba="0.3 0.9 0.2 1" name="gripper_stator_box2" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
                   <body name="gripperMover" pos="0.1 0 0">
                     <inertial pos="0.0132063 0.00476708 0.00380534" quat="0.0631093 0.669067 -0.0615783 0.737953"
                       mass="0.276213" diaginertia="0.000359044 0.000270888 0.000172378"/>
                     <joint type="slide" name="jointGripper" axis="1 0 0" range="0 0.05"/>
-                    <geom pos="0.08 0 0.015" size="0.1 0.01 0.004" type="box" euler="0 0 0" rgba="0.6 0.2 0.2 1" name="gripper_mover_box1" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
-                    <geom pos="0.184 0 0.004" size="0.004 0.01 0.015" type="box" euler="0 0 0" rgba="0.2 0.2 0.6 1" name="gripper_mover_box2" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
-                    <geom pos="0.177 0 -0.015" size="0.011 0.01 0.004" type="box" euler="0 0 0" rgba="0.2 0.6 0.2 1" name="gripper_mover_box3" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                    <geom pos="0.03 0 0.015" size="0.05 0.01 0.004" type="box" euler="0 0 0" rgba="0.6 0.2 0.2 1" name="gripper_mover_box1" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                    <geom pos="0.084 0 0.004" size="0.004 0.01 0.015" type="box" euler="0 0 0" rgba="0.2 0.6 0.2 1" name="gripper_mover_box2" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
+                    <geom pos="0.077 0 -0.015" size="0.011 0.01 0.004" type="box" euler="0 0 0" rgba="0.2 0.2 0.6 1" name="gripper_mover_box3" friction="1.0 0.05 0.01" solref="0.005 1"  solimp="0.9 0.95 0.001" condim="6"/>
                   </body>
                 </body>
               </body>

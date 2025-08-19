@@ -3,7 +3,7 @@ import mujoco
 
 
 def detach_on_force(model, data, branch_geoms, welds, gripper_geom_ids, threshold=25):
-    necessary_contacts = set(["gripper_mover_box2", "gripper_mover_box3"])
+    necessary_contacts = set(["gripper_mover_box2"])
     relevant_contacts = set()
     for i in range(data.ncon):
         contact = data.contact[i]
@@ -31,3 +31,12 @@ def detach_on_force(model, data, branch_geoms, welds, gripper_geom_ids, threshol
 
                 if normal_force > threshold and necessary_contacts == relevant_contacts:
                     data.eq_active[weld_id] = 0
+
+def reattach_all(data, branch_geoms, welds):
+    for branch_name, branch_geom_id in branch_geoms.items():
+        weld_id = welds[branch_name]
+
+        if weld_id == -1 or branch_geom_id == -1:
+            continue  # Skip if geom or weld not found
+
+        data.eq_active[weld_id] = 1

@@ -6,7 +6,7 @@
       <geom type="cylinder" 
             size="0.008 0.08" 
             quat="0 0 0.7071 0.7071"
-            friction="0.01 0.01 0.01"
+            friction="1 0.02 0.02"
             contype="1" conaffinity="1"
             solref="0.005 1"
             solimp="2.0 2.0 2.0" 
@@ -19,34 +19,49 @@
   <worldbody>
 
     <!-- "trunk" -->
-    <body name="pillar" pos="0.4 0 0.3">
+    <body name="pillar" pos="0.0 0.0 0.0" gravcomp="1">
       <geom type="cylinder" size="0.02 0.3" rgba="0.5 0.5 0.5 1"/>
     </body>
 
-    <!-- "branch"1 - red -->
-    <body name="branch1" pos="0.4 0.1 0.3">
-      <joint class="branch"/>
+    <!-- "branch1" - red weld point -->
+    <body name="branch1_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+    </body>
+
+    <!-- "branch2" - red weld point -->
+    <body name="branch2_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+    </body>
+
+    <!-- "branch3" - red weld point -->
+    <body name="branch3_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+    </body>
+
+    <!-- "branch1" - red -->
+    <body name="branch1" pos="0.0 0.085 0.0">
+      <joint class="branch" name="joint_of_branch1"/>
       <geom name="branch1_geom" class="branch" rgba="0.8 0.1 0.1 1"/>
     </body>
 
-    <!-- "branch"2 - green -->
-    <body name="branch2" pos=".4 -0.1 0.35">
-      <joint class="branch"/>
+    <!-- "branch2" - green -->
+    <body name="branch2" pos="0.0 -0.085 0.0">
+      <joint class="branch" name="joint_of_branch2"/>
       <geom name="branch2_geom" class="branch" rgba="0.1 0.8 0.1 1"/>
     </body>
 
-    <!-- "branch"3 - blue -->
-    <body name="branch3" pos=".4 0.1 0.5">
-      <joint class="branch"/>
+    <!-- "branch3" - blue -->
+    <body name="branch3" pos="0.0 0.085 0.0">
+      <joint class="branch" name="joint_of_branch3"/>
       <geom name="branch3_geom" class="branch" rgba="0.1 0.1 0.8 1"/>
     </body>
   </worldbody>
 
   <equality>
     <!-- Weld branches to pillar -->
-    <weld name="weld_branch1" body1="pillar" body2="branch1"/>
-    <weld name="weld_branch2" body1="pillar" body2="branch2"/>
-    <weld name="weld_branch3" body1="pillar" body2="branch3"/>
+    <weld name="weld_branch1" body1="branch1_weld_point" body2="branch1"/>
+    <weld name="weld_branch2" body1="branch2_weld_point" body2="branch2"/>
+    <weld name="weld_branch3" body1="branch3_weld_point" body2="branch3"/>
   </equality>
 
 </mujoco>

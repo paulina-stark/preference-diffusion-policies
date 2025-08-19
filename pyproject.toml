@@ -14,6 +14,7 @@ dependencies = [
     "mujoco",
     "numcodecs==0.12.1",
     "numpy",
+    "scipy",
     "zarr==2.16.1",
 ]
 
