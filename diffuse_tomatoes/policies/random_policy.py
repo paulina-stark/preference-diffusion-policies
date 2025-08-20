@@ -1,5 +1,7 @@
 """Random Policy Module."""
+
 import torch
+
 
 class RandomPolicy(torch.nn.Module):
     """A simple policy that returns random actions."""

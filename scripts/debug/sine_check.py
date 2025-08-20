@@ -1,15 +1,18 @@
 import time
-import numpy as np
-import matplotlib.pyplot as plt
-from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
 
-CONTROL_HZ = 500            # Control frequency in Hz
+import matplotlib.pyplot as plt
+import numpy as np
+
+from diffuse_tomatoes.envs.z1_teleop_env import Z1TeleopEnv
+
+CONTROL_HZ = 500  # Control frequency in Hz
 CONTROL_DT = 1.0 / CONTROL_HZ
-DURATION = 2               # Test duration in seconds
-JOINT_INDEX = 2           # Index of joint to test
-AMPLITUDE = 0.5             # Amplitude of sine input (rad or Nm)
-FREQUENCY = 0.5 * 4            # Frequency in Hz
+DURATION = 2  # Test duration in seconds
+JOINT_INDEX = 2  # Index of joint to test
+AMPLITUDE = 0.5  # Amplitude of sine input (rad or Nm)
+FREQUENCY = 0.5 * 4  # Frequency in Hz
 RENDER_EVERY_N_STEPS = 10  # Reduce render frequency
+
 
 def run_sine_test():
     env = Z1TeleopEnv()
@@ -44,7 +47,7 @@ def run_sine_test():
             if terminated or truncated:
                 obs, _ = env.reset()
 
-            #time.sleep(CONTROL_DT)
+            # time.sleep(CONTROL_DT)
 
     except KeyboardInterrupt:
         print("Interrupted by user.")
@@ -55,9 +58,9 @@ def run_sine_test():
 
         # Plotting
         plt.figure(figsize=(10, 6))
-        plt.plot(time_log, ctrl_log, label="Sine Control Input", linestyle='--')
+        plt.plot(time_log, ctrl_log, label="Sine Control Input", linestyle="--")
         plt.plot(time_log, qpos_log, label="Joint Position")
-        #plt.plot(time_log, qvel_log, label="Joint Velocity")
+        # plt.plot(time_log, qvel_log, label="Joint Velocity")
         plt.xlabel("Time [s]")
         plt.ylabel("Joint State")
         plt.title(f"Joint {JOINT_INDEX} Sine Response")
@@ -67,6 +70,7 @@ def run_sine_test():
         plt.show()
         plt.savefig("sine_response_joint2_lab_testing.png")
         print("Plot saved to sine_response_joint1.png")
+
 
 if __name__ == "__main__":
     run_sine_test()

@@ -1,4 +1,4 @@
-"""A module that provides a MuJoCo enviroment."""
+"""A module that provides a base MuJoCo environment."""
 
 import os
 
@@ -12,14 +12,16 @@ from scipy.spatial.transform import Rotation
 from diffuse_tomatoes.envs import detach_branches
 
 
+class BaseEnv(gym.Env):
+    """A class that provides a base MuJoCo environment."""
 
-class Z1TeleopEnv(gym.Env):
-    """A class that provides a MuJoCo enviroment."""
+    def __init__(self, model_path: str):
+        """Construct the MuJoCo environment.
 
-    def __init__(self):
-        """Construct the MuJoCo enviroment."""
+        Args:
+            model_path: The path to the MuJoCo xml file.
+        """
         super().__init__()
-        model_path = os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml")
         self.model = mujoco.MjModel.from_xml_path(model_path)
         self.data = mujoco.MjData(self.model)
 
@@ -100,7 +102,7 @@ class Z1TeleopEnv(gym.Env):
             "joint_vel": self.data.qvel[:7],
             "wrist_camera_left": self._render_cam("wrist_camera_left").copy(),
             "wrist_camera_right": self._render_cam("wrist_camera_right").copy(),
-            }
+        }
         return obs
 
     def _render_cam(self, cam_name):

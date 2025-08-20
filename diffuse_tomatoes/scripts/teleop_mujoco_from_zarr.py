@@ -5,10 +5,11 @@ import numcodecs
 import numpy as np
 from imagecodecs.numcodecs import Jpegxl
 
-from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
+from diffuse_tomatoes.envs.z1_teleop_env import Z1TeleopEnv
 from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
 
 numcodecs.register_codec(Jpegxl)
+
 
 def create_simulated_episode_ids_to_actions_and_timestamps() -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """Create simulated timestamp and trajectory data.

@@ -1,20 +1,27 @@
+"""A module that provides a MuJoCo environment for replaying recorded trajectories."""
+
+import os
+
 import mujoco
 import numcodecs
 import numpy as np
 from imagecodecs.numcodecs import Jpegxl
 from scipy.spatial.transform import Rotation
 
-from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
 from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
+
+from .base_env import BaseEnv
 
 numcodecs.register_codec(Jpegxl)
 
-class Z1ReplayEnv(Z1TeleopEnv):
+
+class Z1ReplayEnv(BaseEnv):
     """A class that provides a MuJoCo environment for replaying recorded trajectories."""
 
     def __init__(self, zarr_file_path: str):
         """Initialize the replay environment with a trajectory file."""
-        super().__init__()
+        super().__init__(os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml"))
+
         self._action_data = self.load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
         )
@@ -34,9 +41,23 @@ class Z1ReplayEnv(Z1TeleopEnv):
         branch3_height_offset = np.random.uniform(-0.1, 0.1)
         while abs(branch1_height_offset - branch3_height_offset) < 0.05:
             branch3_height_offset = np.random.uniform(-0.1, 0.1)
-        branch1_weld_point_pos = np.array([peduncle_target_pose[0] + 0.05, peduncle_target_pose[1] + 0.09, peduncle_target_pose[2] + branch1_height_offset])
-        branch2_weld_point_pos = np.array([peduncle_target_pose[0] + 0.05, peduncle_target_pose[1] + 0.05, peduncle_target_pose[2] - 0.01])
-        branch3_weld_point_pos = np.array([peduncle_target_pose[0] + 0.05, peduncle_target_pose[1] + 0.09, peduncle_target_pose[2] + branch3_height_offset])
+        branch1_weld_point_pos = np.array(
+            [
+                peduncle_target_pose[0] + 0.05,
+                peduncle_target_pose[1] + 0.09,
+                peduncle_target_pose[2] + branch1_height_offset,
+            ]
+        )
+        branch2_weld_point_pos = np.array(
+            [peduncle_target_pose[0] + 0.05, peduncle_target_pose[1] + 0.05, peduncle_target_pose[2] - 0.01]
+        )
+        branch3_weld_point_pos = np.array(
+            [
+                peduncle_target_pose[0] + 0.05,
+                peduncle_target_pose[1] + 0.09,
+                peduncle_target_pose[2] + branch3_height_offset,
+            ]
+        )
 
         body_name = "pillar"
         body_id = self.model.body(body_name).id
@@ -45,7 +66,9 @@ class Z1ReplayEnv(Z1TeleopEnv):
         branch1_weld_point_name = "branch1_weld_point"
         branch1_weld_point_id = self.model.body(branch1_weld_point_name).id
         self.model.body_pos[branch1_weld_point_id] = branch1_weld_point_pos
-        branch_1_weld_rotation = Rotation.from_euler("xyz", [-90 + np.random.uniform(-10, 10), 0, np.random.uniform(-10, 10)], degrees=True).as_quat(scalar_first=True)
+        branch_1_weld_rotation = Rotation.from_euler(
+            "xyz", [-90 + np.random.uniform(-10, 10), 0, np.random.uniform(-10, 10)], degrees=True
+        ).as_quat(scalar_first=True)
         self.model.body_quat[branch1_weld_point_id] = branch_1_weld_rotation
 
         branch2_weld_point_name = "branch2_weld_point"
@@ -56,7 +79,9 @@ class Z1ReplayEnv(Z1TeleopEnv):
         branch3_weld_point_name = "branch3_weld_point"
         branch3_weld_point_id = self.model.body(branch3_weld_point_name).id
         self.model.body_pos[branch3_weld_point_id] = branch3_weld_point_pos
-        branch_3_weld_rotation = Rotation.from_euler("xyz", [-90 + np.random.uniform(-10, 10), 0, np.random.uniform(-10, 10)], degrees=True).as_quat(scalar_first=True)
+        branch_3_weld_rotation = Rotation.from_euler(
+            "xyz", [-90 + np.random.uniform(-10, 10), 0, np.random.uniform(-10, 10)], degrees=True
+        ).as_quat(scalar_first=True)
         self.model.body_quat[branch3_weld_point_id] = branch_3_weld_rotation
 
         joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
@@ -107,7 +132,9 @@ class Z1ReplayEnv(Z1TeleopEnv):
         for episode_id in range(len(episode_ends)):
             start_within_episode_id = 0 if episode_id == 0 else episode_ends[episode_id - 1]
             end_within_episode_id = episode_ends[episode_id]
-            trajectory_action = np.asarray(data_zarr[trajectory_action_path][start_within_episode_id:end_within_episode_id])
+            trajectory_action = np.asarray(
+                data_zarr[trajectory_action_path][start_within_episode_id:end_within_episode_id]
+            )
             trajectory_timestamp = np.asarray(
                 data_zarr[trajectory_timestamp_path][start_within_episode_id:end_within_episode_id]
             )
@@ -170,7 +197,6 @@ class Z1ReplayEnv(Z1TeleopEnv):
             end_effector_mat = self.data.geom_xmat[eef_geom_id].reshape(3, 3)
             end_effector_rot = Rotation.from_matrix(end_effector_mat).as_quat(scalar_first=True)
             return np.hstack([end_effector_pos, end_effector_rot])
-
 
         for episode_id, data in arm_movement_data.items():
             joint_angle_data, timestamps = data[0], data[1]

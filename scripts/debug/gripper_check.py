@@ -1,7 +1,9 @@
 import time
-import numpy as np
+
 import matplotlib.pyplot as plt
-from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
+import numpy as np
+
+from diffuse_tomatoes.envs.z1_teleop_env import Z1TeleopEnv
 
 CONTROL_HZ = 500
 CONTROL_DT = 1.0 / CONTROL_HZ
@@ -21,14 +23,15 @@ SINE_STEPS = int(DURATION * CONTROL_HZ)
 SINE_T_VALS = np.linspace(0, DURATION, SINE_STEPS)
 SINE_SIGNAL = AMPLITUDE * np.sin(2 * np.pi * FREQUENCY * SINE_T_VALS)
 
+
 def run_gripper_test():
     env = Z1TeleopEnv()
     action = np.zeros(env.model.nu)
     action[GRIPPER_JOINT_INDEX] = -0.7
     qpos = env.data.qpos.copy()
     qpos[:7] = action  # Set initial position for the first 7 joints
-    obs, _ = env.reset(options={'initial_qpos': qpos})    
-    
+    obs, _ = env.reset(options={"initial_qpos": qpos})
+
     # --- Phase 1: slowly close the gripper ---
     for step in range(6000):
         action = np.zeros(env.model.nu)
@@ -53,13 +56,12 @@ def run_gripper_test():
 
         obs, _, terminated, truncated, _ = env.step(action)
 
-
         if step % RENDER_EVERY_N_STEPS == 0:
             env.render()
 
         if terminated or truncated:
             obs, _ = env.reset()
 
-   
+
 if __name__ == "__main__":
     run_gripper_test()

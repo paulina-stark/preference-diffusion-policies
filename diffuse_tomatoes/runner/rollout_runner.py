@@ -1,4 +1,5 @@
 """This script runs a policy in a specified environment, allowing for real-time control and rendering."""
+
 import time
 from importlib import import_module
 
@@ -7,10 +8,9 @@ import numpy as np
 import torch
 import yaml
 import zarr
-from diffusion_policy.codecs.imagecodecs_numcodecs import register_codecs
+from diffusion_policy.codecs.imagecodecs_numcodecs import JpegXl, register_codecs
 from diffusion_policy.common.pytorch_util import dict_apply
 from diffusion_policy.common.replay_buffer import ReplayBuffer
-from diffusion_policy.codecs.imagecodecs_numcodecs import JpegXl
 
 from diffuse_tomatoes.policies.base_policy import BasePolicy
 
@@ -30,7 +30,7 @@ def rollout_runner(
     output_path: str,
     obs_to_record: str | None = None,
     real_time: bool = True,
-    ):
+):
     """Runs a policy in a specified environment, allowing for real-time control and rendering.
 
     Args:
@@ -78,16 +78,14 @@ def rollout_runner(
 
     obs, _ = env.reset()
     compressors = {key: JpegXl(level=99, numthreads=1) if value.ndim == 4 else "disk" for key, value in obs.items()}
-    
+
     next_control_step = time.time()
     next_render_sync = next_control_step
     episode = list()
     try:
         while True:
             control_loop_start = time.time()
-            obs_th = dict_apply(
-                obs, lambda x: torch.tensor(x, device=device, dtype=torch.float32)
-            )
+            obs_th = dict_apply(obs, lambda x: torch.tensor(x, device=device, dtype=torch.float32))
             actions = policy(obs_th).detach().cpu().numpy()
             next_obs, reward, terminated, truncated, info = env.step(actions, nstep=sim_substeps)
 
@@ -112,8 +110,7 @@ def rollout_runner(
                 if record:
                     data_dict = dict()
                     for key in episode[0].keys():
-                        data_dict[key] = np.stack(
-                            [x[key] for x in episode])
+                        data_dict[key] = np.stack([x[key] for x in episode])
                     replay_buffer.add_episode(data_dict, compressors=compressors)
 
                 episode = list()
@@ -123,9 +120,11 @@ def rollout_runner(
 
                 continue
 
-            episode.append({
-                "action": actions,
-            })
+            episode.append(
+                {
+                    "action": actions,
+                }
+            )
             for key in obs:
                 if obs_to_record is None or key in obs_to_record:
                     episode[-1][key] = obs[key]

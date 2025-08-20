@@ -1,9 +1,12 @@
-import time
+"""Teleoperate the simulation with a leader arm."""
 import numpy as np
-from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
+
+from diffuse_tomatoes.envs.z1_teleop_env import Z1TeleopEnv
 from diffuse_tomatoes.scripts.leader_reader import LeaderArmInterface
 
+
 def run_teleop():
+    """Run the teleoperation."""
     env = Z1TeleopEnv()
     leader = LeaderArmInterface()
 

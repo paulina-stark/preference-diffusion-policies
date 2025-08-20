@@ -1,7 +1,9 @@
 """Base policy interface for reinforcement learning agents."""
 
 from typing import Protocol
+
 import torch
+
 
 class BasePolicy(Protocol):
     """Base interface for a policy in reinforcement learning."""
@@ -16,7 +18,7 @@ class BasePolicy(Protocol):
             BasePolicy: The policy instance on the specified device.
         """
         ...
-    
+
     def forward(self, observations: dict[str, torch.tensor]) -> torch.tensor:
         """Returns the action to take given the current observations.
 

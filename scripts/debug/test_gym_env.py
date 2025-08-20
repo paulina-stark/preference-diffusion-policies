@@ -1,10 +1,14 @@
-import sys
 import os
+import sys
+
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
-from diffuse_tomatoes.envs.Z1TeleopEnv import Z1TeleopEnv
-import numpy as np
 import time
+
+import numpy as np
+
+from diffuse_tomatoes.envs.z1_teleop_env import Z1TeleopEnv
+
 
 def run_oscillating_test():
     env = Z1TeleopEnv()
@@ -26,8 +30,8 @@ def run_oscillating_test():
         env.render()
         time.sleep(dt)
 
-
     env.close()
+
 
 def run_static_test():
     env = Z1TeleopEnv()
@@ -42,6 +46,7 @@ def run_static_test():
 
     env.close()
 
+
 if __name__ == "__main__":
     run_oscillating_test()
-    #run_static_test()
+    # run_static_test()
