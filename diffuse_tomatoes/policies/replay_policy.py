@@ -25,7 +25,6 @@ class ReplayPolicy(torch.nn.Module):
         self._action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
         )
-        # self._action_data = self._create_simulated_episode_ids_to_actions_and_timestamps()
         self._action_data = {id: (data[0], data[1] / timestamp_speedup_factor) for id, data in self._action_data.items()}
         if normalize_timestamps:
             self._action_data = {id: (data[0], data[1] - data[1][0]) for id, data in self._action_data.items()}
@@ -68,53 +67,6 @@ class ReplayPolicy(torch.nn.Module):
                 data_zarr[trajectory_timestamp_path][start_within_episode_id:end_within_episode_id]
             )
             ret_dict[episode_id] = (trajectory_action, trajectory_timestamp)
-        return ret_dict
-
-    @staticmethod
-    def _create_simulated_episode_ids_to_actions_and_timestamps() -> dict[int, tuple[np.ndarray, np.ndarray]]:
-        """Create simulated timestamp and trajectory data.
-
-        Returns:
-            A mapping from episode ids to tuples of numpy arrays containing the action and timestamp data.
-        """
-        ret_dict: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-
-        number_of_points = 1000
-        open_duration = 120
-        timestamps = np.linspace(0, 10, number_of_points).T
-        joint_angles_0 = np.linspace(0, 0.2, number_of_points)
-        joint_angles_1 = np.concatenate(
-            [np.linspace(0, 0.8, int(number_of_points / 2)), np.linspace(0.8, 0, int(number_of_points / 2))]
-        )
-        joint_angles_2 = np.concatenate(
-            [np.linspace(0, -0.8, int(number_of_points / 2)), np.linspace(-0.8, 0, int(number_of_points / 2))]
-        )
-        joint_angles_3 = np.linspace(0, 0.5, number_of_points)
-        joint_angles_4 = np.linspace(0, 0.2, number_of_points)
-        joint_angles_5 = np.linspace(0, 0.2, number_of_points) + np.pi / 2.0
-        joint_angles_6 = np.linspace(0, 10.2, number_of_points)
-        joint_angles_6[int(number_of_points / 2) : int(number_of_points / 2) + open_duration] = 0.0
-        joint_angles_6[int(number_of_points / 2) + open_duration : int(number_of_points / 2) + open_duration + 50] = 10.0
-        joint_angles_3[int(number_of_points / 2) : int(number_of_points / 2) + open_duration] += 0.2
-
-        joint_angles_a = np.vstack(
-            [joint_angles_0, joint_angles_1, joint_angles_2, joint_angles_3, joint_angles_4, joint_angles_5, joint_angles_6]
-        ).T
-        ret_dict[0] = (joint_angles_a, timestamps)
-
-        joint_angles_b = np.vstack(
-            [
-                joint_angles_0 - 0.6,
-                joint_angles_1,
-                joint_angles_2,
-                joint_angles_3,
-                joint_angles_4,
-                joint_angles_5,
-                joint_angles_6,
-            ]
-        ).T
-        ret_dict[1] = (joint_angles_b, timestamps)
-
         return ret_dict
 
     @staticmethod
