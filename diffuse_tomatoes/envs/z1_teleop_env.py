@@ -1,9 +1,10 @@
 """A module that provides a MuJoCo environment to teleoperate the simulated arm."""
 
 import os
-
+import mujoco
+import numpy as np
 from .base_env import BaseEnv
-
+from diffuse_tomatoes.envs import detach_branches
 
 class Z1TeleopEnv(BaseEnv):
     """A class that provides a MuJoCo environment to teleoperate the simulated arm."""
@@ -13,7 +14,10 @@ class Z1TeleopEnv(BaseEnv):
         super().__init__(os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml"))
 
     def reset(self, seed=None, options=None):
-        return super().reset(seed, options)
+        """Reset the environment and return the initial observation."""
+        obs, info = super().reset(seed, options)
+        self._set_plant_pose_in_front_of_arm()
+        return obs, info
 
     def step(self, action, nstep=1):
         return super().step(action, nstep)
@@ -26,3 +30,48 @@ class Z1TeleopEnv(BaseEnv):
 
     def _get_obs(self):
         return super()._get_obs()
+
+    def _set_plant_pose_in_front_of_arm(self, x_offset=0.5, y_offset=0.0, z_offset=0.1):
+        """Set the plant (pillar and branches) to a fixed pose in front of the arm."""
+        
+        # Set the pillar position.
+        pillar_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "pillar")
+        self.model.body_pos[pillar_body_id] = np.array([x_offset, y_offset, z_offset])
+
+        # Set the weld points for the branches.
+        branch1_weld_point_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "branch1_weld_point")
+        branch2_weld_point_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "branch2_weld_point")
+        branch3_weld_point_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "branch3_weld_point")
+
+        pos_branch_1 = np.array([x_offset, 0.025, z_offset + 0.15])
+        pos_branch_2 = np.array([x_offset, -0.025, z_offset + 0.2])
+        pos_branch_3 = np.array([x_offset, 0.025, z_offset + 0.25])
+
+        self.model.body_pos[branch1_weld_point_id] = pos_branch_1
+        self.model.body_pos[branch2_weld_point_id] = pos_branch_2
+        self.model.body_pos[branch3_weld_point_id] = pos_branch_3
+
+        joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
+
+        # Set the position of branch 1.
+        joint_of_branch1_id = joint_names.index("joint_of_branch1")
+        branch1_qpos_adr = self.model.jnt_qposadr[joint_of_branch1_id]
+        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = pos_branch_1 * 10.2
+        self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
+
+        # Set the position of branch 2.
+        joint_of_branch2_id = joint_names.index("joint_of_branch2")
+        branch2_qpos_adr = self.model.jnt_qposadr[joint_of_branch2_id]
+        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = pos_branch_2 *10.2
+        self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
+
+        # Set the position of branch 3.
+        joint_of_branch3_id = joint_names.index("joint_of_branch3")
+        branch3_qpos_adr = self.model.jnt_qposadr[joint_of_branch3_id]
+        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = pos_branch_3 * 10.2
+        self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
+                
+        # Set the branch joint positions (assuming free joints).
+        detach_branches.reattach_all(self.data, self.branch_geoms, self.welds)
+
+        mujoco.mj_step(self.model, self.data, nstep=800)
