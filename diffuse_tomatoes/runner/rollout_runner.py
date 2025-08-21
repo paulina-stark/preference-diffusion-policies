@@ -127,7 +127,7 @@ def rollout_runner(
             )
             for key in obs:
                 if obs_to_record is None or key in obs_to_record:
-                    episode[-1][key] = obs[key]
+                    episode[-1][key] = obs[key].copy()
 
             obs = next_obs
     except KeyboardInterrupt:
