@@ -1,7 +1,9 @@
 """TeleopPolicy class for executing actions based on leader-arm input."""
-import torch
 import numpy as np
+import torch
+
 from diffuse_tomatoes.scripts.leader_reader import LeaderArmInterface
+
 
 class TeleopPolicy(torch.nn.Module):
     """TeleopPolicy that outputs actions based on leader-arm joint angles."""
@@ -19,33 +21,33 @@ class TeleopPolicy(torch.nn.Module):
     def _device(self) -> torch.device:
         return self._device_sentinel.device
 
-    def forward(self, observations: dict[str, torch.Tensor]) -> torch.Tensor:
+    def forward(self, observations: dict[str, torch.Tensor]) -> np.ndarray:
         """Returns the action to take given the current observations.
 
         Args:
             observations: A dictionary containing the current observations.
 
         Returns:
-            torch.tensor: The action to take, typically a tensor representing the action space.
+            The action to take, typically a numpy array representing the action space.
         """
-
-        joint_angles = torch.Tensor(self._leader.get_joint_angles())
+        del observations
+        joint_angles = self._leader.get_joint_angles()
         if joint_angles is None:
             raise ValueError("Leader joint angles not available.")
 
         # Optionally clip to action space if provided
         if self.action_space is not None:
-            low = torch.tensor(self.action_space.low, device=self._device, dtype=joint_angles.dtype)
-            high = torch.tensor(self.action_space.high, device=self._device, dtype=joint_angles.dtype)
-            action = torch.clamp(joint_angles, low, high)
+            action = np.clip(joint_angles, self.action_space.low, self.action_space.low)
         else:
             action = joint_angles
 
         return action
 
-    def reset(self, initial_qpos: torch.Tensor = None) -> None:
-        """
-        Resets the policy state, optionally storing initial joint positions.
+    def reset(self, initial_qpos: np.ndarray | None = None) -> None:
+        """Resets the policy state, optionally storing initial joint positions.
+
+        Args:
+            initial_qpos: The initial qpos of all joint in the simulated envionment.
         """
         self._initial_qpos = initial_qpos
 

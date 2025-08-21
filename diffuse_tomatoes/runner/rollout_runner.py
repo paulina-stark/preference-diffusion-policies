@@ -91,9 +91,8 @@ def rollout_runner(
     try:
         while True:
             control_loop_start = time.time()
-            obs_th = dict_apply(obs, lambda x: torch.tensor(x, device=device, dtype=torch.float32))
-            actions = policy(obs_th).detach().cpu().numpy()
-            next_obs, reward, terminated, truncated, info = env.step(actions)
+            actions = policy(obs)
+            next_obs, reward, terminated, truncated, info = env.step(actions, nstep=sim_substeps)
 
             if render:
                 if control_loop_start >= next_render_sync:

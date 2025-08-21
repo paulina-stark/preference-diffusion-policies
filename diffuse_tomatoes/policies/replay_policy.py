@@ -16,9 +16,9 @@ class ReplayPolicy(torch.nn.Module):
         """Initialize the ReplayPolicy with a path to a zarr file.
 
         Args:
-            zarr_file_path (str): The path to the zarr datastore file containing the recorded trajectories.
-            normalize_timestamps (bool): If True, normalizes timestamps to start from zero.
-            timestamp_speedup_factor (float): Factor by which to speed up the timestamps.
+            zarr_file_path: The path to the zarr datastore file containing the recorded trajectories.
+            normalize_timestamps: If True, normalizes timestamps to start from zero.
+            timestamp_speedup_factor: Factor by which to speed up the timestamps.
         """
         super().__init__()
         self._action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
@@ -34,15 +34,8 @@ class ReplayPolicy(torch.nn.Module):
         if normalize_timestamps:
             self._action_data = {id: (data[0], data[1] - data[1][0]) for id, data in self._action_data.items()}
 
-        self.register_buffer("_device_sentinel", torch.empty(0), persistent=False)
-
         self._episode_id = 0
         self._data = self._action_data[self._episode_id]
-
-    @property
-    def _device(self) -> torch.device:
-        # Exposes a torch.device you can pass as device=self._device
-        return self._device_sentinel.device
 
     def _load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
         self,
@@ -89,14 +82,14 @@ class ReplayPolicy(torch.nn.Module):
         index = self._find_nearest(timestamps, current_timestamp)
         return action_data[index].copy()
 
-    def forward(self, observations: dict[str, torch.tensor]) -> torch.tensor:
+    def forward(self, observations: dict[str, np.ndarray]) -> np.ndarray:
         """Returns the action to take given the current observations.
 
         Args:
-            observations (dict[str, torch.tensor]): A dictionary containing the current observations.
+            observations: A dictionary containing the current observations.
 
         Returns:
-            torch.tensor: The action to take, typically a tensor representing the action space.
+            The action to take, typically a numpy array representing the action space.
         """
         joint_angle_data, timestamps = self._data
         current_timestamp = observations["timestamp"].item()
@@ -109,9 +102,9 @@ class ReplayPolicy(torch.nn.Module):
             self._episode_id += 1
             print("Starting episode", self._episode_id)
             self._data = self._action_data[self._episode_id]
-            return torch.tensor([], device=self._device, dtype=torch.float32)
+            return np.array([], dtype=np.float32)
 
-        return torch.tensor(action, device=self._device, dtype=torch.float32)
+        return action.astype(np.float32)
 
     def reset(self) -> None:
         """Resets the policy state, if applicable."""

@@ -3,6 +3,7 @@
 from typing import Protocol
 
 import torch
+import numpy as np
 
 
 class BasePolicy(Protocol):
@@ -12,21 +13,21 @@ class BasePolicy(Protocol):
         """Moves the policy to the specified device.
 
         Args:
-            device (torch.device): The device to move the policy to.
+            device: The device to move the policy to.
 
         Returns:
-            BasePolicy: The policy instance on the specified device.
+            The policy instance on the specified device.
         """
         ...
-
-    def forward(self, observations: dict[str, torch.tensor]) -> torch.tensor:
+    
+    def forward(self, observations: dict[str, np.ndarray]) -> np.ndarray:
         """Returns the action to take given the current observations.
 
         Args:
-            observations (dict[str, torch.tensor]): A dictionary containing the current observations.
+            observations: A dictionary containing the current observations.
 
         Returns:
-            torch.tensor: The action to take, typically a tensor representing the action space.
+            The action to take, typically a numpy array representing the action space.
         """
         ...
 
