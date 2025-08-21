@@ -2,6 +2,10 @@
   <option><flag multiccd="enable"/> </option>
   <option noslip_iterations="5"> </option>
 
+  <visual>
+    <quality shadowsize="8192"/>
+  </visual>
+
 
   <include file="unitree_z1/z1_hook_approx.xml"/>
   <include file="scene_structure.xml"/>
