@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 2
 requires-python = ">=3.12"
 resolution-markers = [
     "sys_platform == 'darwin'",
@@ -33,6 +33,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/42/09/7947691b7d44bfc739da4a44cc47d6a6d75e6fe9adf047c5234d7cb6be64/accelerate-1.2.1.tar.gz", hash = "sha256:03e161fc69d495daf2b9b5c8d5b43d06e2145520c04727b5bda56d49f1a43ab5", size = 341652, upload-time = "2024-12-13T18:54:33.73Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c2/60/a585c806d6c0ec5f8149d44eb202714792802f484e6e2b1bf96b23bd2b00/accelerate-1.2.1-py3-none-any.whl", hash = "sha256:be1cbb958cf837e7cdfbde46b812964b1b8ae94c9c7d94d921540beafcee8ddf", size = 336355, upload-time = "2024-12-13T18:54:30.97Z" },
+]
+
+[[package]]
+name = "al-smart-settings"
+version = "1.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/de/a6/4e44991ecfee816ec84e4c0e42deefb6a614a54db9bce0ce8089ebc71780/al_smart_settings-1.2.0.tar.gz", hash = "sha256:8a9d3dfc3d8bb228191d1e119f81bd099acf105ca153ec63a0da6ffade35e317", size = 6911, upload-time = "2024-07-08T13:44:26.57Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/06/14/43a6aaf7c63a7fe6d6b7ba6511fa9bb51999a726a18213678c3175a88892/al_smart_settings-1.2.0-py2.py3-none-any.whl", hash = "sha256:c98e69817aa73455ee52c01fecf4a58f81d8ea2cc1244e784236102413952155", size = 10856, upload-time = "2024-07-08T13:44:28.65Z" },
 ]
 
 [[package]]
@@ -225,6 +237,18 @@ wheels = [
 ]
 
 [[package]]
+name = "cluster-utils"
+version = "3.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "al-smart-settings" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6b/63/94ff72b313d99771018a18e3f4839ff09fa442706ab26badbf32ac31fbd2/cluster_utils-3.0.0.tar.gz", hash = "sha256:f3c6a2f8870c9089e62b60292a746d8c59f378874a159fff2c2ad0335f791ffb", size = 202402, upload-time = "2024-10-24T14:32:32.176Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b8/58/118d49eeff7699a869df652076fcfcc9eccaff21b5e3c9f4f0bf266c1dcf/cluster_utils-3.0.0-py3-none-any.whl", hash = "sha256:04931ee616edacbf6c8c34fbaac7e4bb19abe226dff835332b07e6254f549310", size = 84277, upload-time = "2024-10-24T14:32:30.566Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -236,8 +260,9 @@ wheels = [
 [[package]]
 name = "diffuse-tomatoes"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
+    { name = "cluster-utils" },
     { name = "diffusion-policy" },
     { name = "feetech-servo-sdk" },
     { name = "gymnasium", extra = ["mujoco"] },
@@ -258,6 +283,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cluster-utils" },
     { name = "diffusion-policy", editable = "external/diffusion_policy" },
     { name = "feetech-servo-sdk" },
     { name = "gymnasium", extras = ["mujoco"] },
