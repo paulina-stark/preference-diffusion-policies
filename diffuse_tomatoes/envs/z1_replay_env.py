@@ -27,7 +27,7 @@ class Z1ReplayEnv(BaseEnv):
         )
 
         self._episode_id_to_target_poses_for_peduncle = self.calculate_target_poses_for_peduncle(
-            self._action_data, "branch1_geom", "gripper_stator_box2"
+            self._action_data, "gripper_stator_box2"
         )
 
         self._episode_id = 0
@@ -35,27 +35,55 @@ class Z1ReplayEnv(BaseEnv):
     def _set_peduncle_target_pose(self, episode_id: int):
         """Set the peduncle target pose for the given episode id."""
         peduncle_target_pose = self._episode_id_to_target_poses_for_peduncle[episode_id]
+        if peduncle_target_pose is None:
+            raise RuntimeError(f"Could not find peduncle target pose for episode {episode_id}!")
 
-        pillar_pos = np.array([peduncle_target_pose[0] + 0.05, peduncle_target_pose[1] + 0.07, peduncle_target_pose[2]])
-        branch1_height_offset = np.random.uniform(-0.1, 0.1)
-        branch3_height_offset = np.random.uniform(-0.1, 0.1)
-        while abs(branch1_height_offset - branch3_height_offset) < 0.05:
-            branch3_height_offset = np.random.uniform(-0.1, 0.1)
+        number_of_peduncles = 3
+        peduncle_z_distance = 0.2
+        peduncle_to_grab = episode_id % number_of_peduncles
+
+        peduncle_names = ["branch1_geom", "branch2_geom", "branch3_geom"]
+
+        for i, peduncle_name in enumerate(peduncle_names):
+            geom_id = self.model.geom(peduncle_name).id
+            if i == peduncle_to_grab:
+                self.model.geom_rgba[geom_id, :] = [1, 0, 0, 1]
+            else:
+                self.model.geom_rgba[geom_id, :] = [0, 1, 0, 1]
+
+        x_offset = 0.05
+        y_offset = 0.1
+        z_offset = -0.235 + peduncle_to_grab * peduncle_z_distance
+        plant_x_pos = peduncle_target_pose[0] + x_offset
+        plant_y_pos = (
+            peduncle_target_pose[1] + y_offset if peduncle_target_pose[1] < 0 else peduncle_target_pose[1] - y_offset
+        )
+        plant_y_pos = peduncle_target_pose[1] + y_offset
+        plant_z_pos = peduncle_target_pose[2] + z_offset
+
+        peduncle_rotation = Rotation.from_quat(peduncle_target_pose[3:7], scalar_first=True).as_quat(scalar_first=True)
+        peduncle_rotation = np.array([1.0, 0.0, 0.0, 0.0])
+
+        pillar_pos = np.array([plant_x_pos, plant_y_pos, 0.3 + plant_z_pos])
         branch1_weld_point_pos = np.array(
             [
-                peduncle_target_pose[0] + 0.05,
-                peduncle_target_pose[1] + 0.09,
-                peduncle_target_pose[2] + branch1_height_offset,
+                plant_x_pos,
+                -0.025 + plant_y_pos,
+                1 * peduncle_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_z_distance,
             ]
         )
         branch2_weld_point_pos = np.array(
-            [peduncle_target_pose[0] + 0.05, peduncle_target_pose[1] + 0.05, peduncle_target_pose[2] - 0.01]
+            [
+                plant_x_pos,
+                -0.025 + plant_y_pos,
+                2 * peduncle_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_z_distance,
+            ]
         )
         branch3_weld_point_pos = np.array(
             [
-                peduncle_target_pose[0] + 0.05,
-                peduncle_target_pose[1] + 0.09,
-                peduncle_target_pose[2] + branch3_height_offset,
+                plant_x_pos,
+                -0.025 + plant_y_pos,
+                3 * peduncle_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_z_distance,
             ]
         )
 
@@ -66,40 +94,41 @@ class Z1ReplayEnv(BaseEnv):
         branch1_weld_point_name = "branch1_weld_point"
         branch1_weld_point_id = self.model.body(branch1_weld_point_name).id
         self.model.body_pos[branch1_weld_point_id] = branch1_weld_point_pos
-        branch_1_weld_rotation = Rotation.from_euler(
-            "xyz", [-90 + np.random.uniform(-10, 10), 0, np.random.uniform(-10, 10)], degrees=True
-        ).as_quat(scalar_first=True)
-        self.model.body_quat[branch1_weld_point_id] = branch_1_weld_rotation
+        # self.model.body_quat[branch1_weld_point_id] = peduncle_rotation
 
         branch2_weld_point_name = "branch2_weld_point"
         branch2_weld_point_id = self.model.body(branch2_weld_point_name).id
         self.model.body_pos[branch2_weld_point_id] = branch2_weld_point_pos
-        self.model.body_quat[branch2_weld_point_id] = peduncle_target_pose[3:]
+        # self.model.body_quat[branch2_weld_point_id] = peduncle_rotation
 
         branch3_weld_point_name = "branch3_weld_point"
         branch3_weld_point_id = self.model.body(branch3_weld_point_name).id
         self.model.body_pos[branch3_weld_point_id] = branch3_weld_point_pos
-        branch_3_weld_rotation = Rotation.from_euler(
-            "xyz", [-90 + np.random.uniform(-10, 10), 0, np.random.uniform(-10, 10)], degrees=True
-        ).as_quat(scalar_first=True)
-        self.model.body_quat[branch3_weld_point_id] = branch_3_weld_rotation
+        # self.model.body_quat[branch3_weld_point_id] = peduncle_rotation
 
         joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
 
         joint_of_branch1_id = joint_names.index("joint_of_branch1")
         branch1_qpos_adr = self.model.jnt_qposadr[joint_of_branch1_id]
-        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = branch1_weld_point_pos * 10.2
-        self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
+        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = np.array(
+            [branch1_weld_point_pos[0], branch1_weld_point_pos[1] - 1, branch1_weld_point_pos[2]]
+        )
+        self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = peduncle_rotation
 
         joint_of_branch2_id = joint_names.index("joint_of_branch2")
         branch2_qpos_adr = self.model.jnt_qposadr[joint_of_branch2_id]
-        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = branch2_weld_point_pos
-        self.data.qpos[branch2_qpos_adr] -= 0.1
-        self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
+        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = np.array(
+            [branch2_weld_point_pos[0], branch2_weld_point_pos[1] - 1, branch2_weld_point_pos[2]]
+        )
+        self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = peduncle_rotation
 
         joint_of_branch3_id = joint_names.index("joint_of_branch3")
         branch3_qpos_adr = self.model.jnt_qposadr[joint_of_branch3_id]
-        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = branch3_weld_point_pos * 10.2
+        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = np.array(
+            [branch3_weld_point_pos[0], branch3_weld_point_pos[1] - 1, branch3_weld_point_pos[2]]
+        )
+        self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = peduncle_rotation
+        print(self.data.qpos)
 
         self.reattach_all_welds()
 
@@ -218,13 +247,12 @@ class Z1ReplayEnv(BaseEnv):
         return return_dict
 
     def calculate_target_poses_for_peduncle(
-        self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], peduncle_geom_name: str, hook_geom_name: str
+        self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], hook_geom_name: str
     ) -> dict[int, np.ndarray | None]:
         """Return the pose the target peduncle should be in such that it is grasped by the gripper.
 
         Args:
             arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
-            peduncle_geom_name: The peduncle geom's name in the scene XML file.
             hook_geom_name: The hook thumper geom's name in the scene XML file.
 
         Returns:

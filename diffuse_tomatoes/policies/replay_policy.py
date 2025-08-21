@@ -1,5 +1,4 @@
 """ReplayPolicy class for executing actions based on pre-recorded trajectories from a zarr datastore."""
-from pathlib import Path
 
 import numcodecs
 import numpy as np
@@ -25,7 +24,12 @@ class ReplayPolicy(torch.nn.Module):
         self._action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
         )
-        self._action_data = {id: (data[0], data[1] / timestamp_speedup_factor) for id, data in self._action_data.items()}
+
+        self._action_data = self._move_eef_down_slightly_when_closing_hook(self._action_data)
+
+        self._action_data = {
+            id: (data[0], data[1] / timestamp_speedup_factor) for id, data in self._action_data.items()
+        }
         if normalize_timestamps:
             self._action_data = {id: (data[0], data[1] - data[1][0]) for id, data in self._action_data.items()}
 
@@ -62,7 +66,9 @@ class ReplayPolicy(torch.nn.Module):
         for episode_id in range(len(episode_ends)):
             start_within_episode_id = 0 if episode_id == 0 else episode_ends[episode_id - 1]
             end_within_episode_id = episode_ends[episode_id]
-            trajectory_action = np.asarray(data_zarr[trajectory_action_path][start_within_episode_id:end_within_episode_id])
+            trajectory_action = np.asarray(
+                data_zarr[trajectory_action_path][start_within_episode_id:end_within_episode_id]
+            )
             trajectory_timestamp = np.asarray(
                 data_zarr[trajectory_timestamp_path][start_within_episode_id:end_within_episode_id]
             )
@@ -76,7 +82,9 @@ class ReplayPolicy(torch.nn.Module):
             index -= 1
         return index
 
-    def _get_current_action(self, action_data: np.ndarray, timestamps: np.ndarray, current_timestamp: float) -> np.ndarray:
+    def _get_current_action(
+        self, action_data: np.ndarray, timestamps: np.ndarray, current_timestamp: float
+    ) -> np.ndarray:
         index = self._find_nearest(timestamps, current_timestamp)
         return action_data[index].copy()
 
@@ -108,3 +116,27 @@ class ReplayPolicy(torch.nn.Module):
         """Resets the policy state, if applicable."""
         # No state to reset in this random policy
         # self._episode_id = 0
+
+    def _move_eef_down_slightly_when_closing_hook(
+        self,
+        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]],
+    ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        """Move.
+
+        Args:
+            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
+            hook_geom_name: The hook thumper geom's name in the scene XML file.
+
+        Returns:
+            A mapping from episode id to peduncle geom target pose as a 7-dimensional numpy array ([x, y, z, w, rx, ry, rz]).
+        """
+        joint_id_to_move = 3
+        angle_to_move_by_rad = np.radians(10)
+
+        ret_dict = {}
+        for k, v in arm_movement_data.items():
+            angles, timestamps = v
+            mask = angles[:, -1] != 0
+            angles[mask, joint_id_to_move] += angle_to_move_by_rad
+            ret_dict[k] = angles, timestamps
+        return ret_dict
