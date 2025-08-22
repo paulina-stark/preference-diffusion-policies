@@ -10,9 +10,11 @@ from scipy.spatial.transform import Rotation
 
 from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
 
+from ..geometry.pose3 import Pose3
 from .base_env import BaseEnv
 
 numcodecs.register_codec(Jpegxl)
+np.random.seed(1)
 
 
 class Z1ReplayEnv(BaseEnv):
@@ -34,24 +36,119 @@ class Z1ReplayEnv(BaseEnv):
 
     def _set_peduncle_target_pose(self, episode_id: int):
         """Set the peduncle target pose for the given episode id."""
-        peduncle_target_pose = self._episode_id_to_target_poses_for_peduncle[episode_id]
-        if peduncle_target_pose is None:
-            raise RuntimeError(f"Could not find peduncle target pose for episode {episode_id}!")
 
-        number_of_peduncles = 3
-        peduncle_z_distance = 0.2
-        peduncle_to_grab = episode_id % number_of_peduncles
+        def set_z1_base_tform_geom_pose(geom_name: str, z1_base_tform_geom_pose: Pose3):
+            geom_id = self.model.body(geom_name).id
+            self.model.body_pos[geom_id] = z1_base_tform_geom_pose.pos.to_array()
+            self.model.body_quat[geom_id] = z1_base_tform_geom_pose.rot.to_array(scalar_last=False)
 
-        peduncle_names = ["branch1_geom", "branch2_geom", "branch3_geom"]
+        def set_z1_base_tform_free_joint_pose(free_joint_name: str, z1_base_tform_free_joint_pose: Pose3):
+            joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
+            joint_id = joint_names.index(free_joint_name)
+            joint_qpos_adr = self.model.jnt_qposadr[joint_id]
+            self.data.qpos[joint_qpos_adr : joint_qpos_adr + 3] = z1_base_tform_free_joint_pose.pos.to_array()
+            self.data.qpos[joint_qpos_adr + 3 : joint_qpos_adr + 7] = z1_base_tform_free_joint_pose.rot.to_array(
+                scalar_last=False
+            )
 
-        for i, peduncle_name in enumerate(peduncle_names):
+        # Define the object names.
+        pillar_geom_name = "pillar"
+        weld_point_geom_names = ["branch1_weld_point", "branch2_weld_point", "branch3_weld_point"]
+        branch_geom_names = ["branch1_geom", "branch2_geom", "branch3_geom"]
+        branch_joint_names = ["joint_of_branch1", "joint_of_branch2", "joint_of_branch3"]
+
+        # TODO: cstrobel: make some peduncles move to the side and randomize the unwanted peduncle's poses
+        # Define the configuration values.
+        total_number_of_branches = 1
+        gripping_x_offset_m = 0.05
+        gripping_y_offset_m = -0.05
+        gripping_z_offset_m = -0.02
+        branch_nominal_z_distance_m = 0.2
+        branch_position_variation_m = 0.05
+        branch_rotation_variation_deg = 5
+        distance_pillar_center_axis_to_weld_point_m = 0.0275
+        probability_of_branch_looking_to_right_of_pillar = 0.7
+        branch_free_joint_initial_distance_m = 0.12
+
+        z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[episode_id]
+        if z1_base_tform_gripping_pose_numpy is None:
+            raise RuntimeError(f"Could not find grippingpose for episode {episode_id}!")
+
+        # Normalize the quaternion.
+        z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
+            z1_base_tform_gripping_pose_numpy[3:7], scalar_first=True
+        ).as_quat(scalar_first=False)
+        z1_base_tform_gripping_pose = Pose3(
+            x=z1_base_tform_gripping_pose_numpy[0],
+            y=z1_base_tform_gripping_pose_numpy[1],
+            z=z1_base_tform_gripping_pose_numpy[2],
+            rx=z1_base_tform_gripping_pose_rotation[0],
+            ry=z1_base_tform_gripping_pose_rotation[1],
+            rz=z1_base_tform_gripping_pose_rotation[2],
+            w=z1_base_tform_gripping_pose_rotation[3],
+        )
+
+        # Calculate the z1_base tform to-be-gripped branch weld point transform.
+        z1_base_tform_target_weld_point = z1_base_tform_gripping_pose * Pose3(
+            x=gripping_x_offset_m, y=gripping_z_offset_m, z=gripping_y_offset_m
+        )
+
+        # Calculate the z1_base tform pillar transform.
+        weld_point_tform_pillar_center = Pose3(y=+distance_pillar_center_axis_to_weld_point_m)
+        z1_base_tform_pillar = Pose3(pos=(z1_base_tform_target_weld_point).pos) * weld_point_tform_pillar_center
+
+        # Calculate the z1_base tform unused branches' weld point transforms (all but the first one).
+        z1_base_tform_unused_weld_points = []
+        for i in range(len(weld_point_geom_names[1:])):
+            x = z1_base_tform_pillar.x
+            y = (
+                z1_base_tform_pillar.y + distance_pillar_center_axis_to_weld_point_m
+                if np.random.rand(1) > probability_of_branch_looking_to_right_of_pillar
+                else z1_base_tform_pillar.y - distance_pillar_center_axis_to_weld_point_m
+            )
+            z = (
+                z1_base_tform_target_weld_point.z
+                + ((i % 2) - 0.5) * 2 * branch_nominal_z_distance_m
+                + (np.random.rand(1) - 0.5) * 2 * branch_position_variation_m
+            )
+            rx = 90 + (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            ry = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            rz = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            z1_base_tform_unused_weld_points.append(
+                Pose3(x=float(x), y=float(y), z=float(z), rx=float(rx), ry=float(ry), rz=float(rz), degrees=True)
+            )
+
+        # Color the target branch (which is always the first one) in red and all others in green.
+        for i, peduncle_name in enumerate(branch_geom_names):
             geom_id = self.model.geom(peduncle_name).id
-            if i == peduncle_to_grab:
+            if i == 0:
                 self.model.geom_rgba[geom_id, :] = [1, 0, 0, 1]
             else:
                 self.model.geom_rgba[geom_id, :] = [0, 1, 0, 1]
 
-        x_offset = 0.05
+        set_z1_base_tform_geom_pose(pillar_geom_name, z1_base_tform_pillar)
+        set_z1_base_tform_geom_pose(weld_point_geom_names[0], z1_base_tform_target_weld_point)
+        set_z1_base_tform_free_joint_pose(
+            branch_joint_names[0],
+            z1_base_tform_target_weld_point * Pose3(z=branch_free_joint_initial_distance_m, rx=90, degrees=True),
+        )
+        for weld_point_geom_name, z1_base_tform_unused_weld_point in zip(
+            weld_point_geom_names[1:], z1_base_tform_unused_weld_points
+        ):
+            set_z1_base_tform_geom_pose(weld_point_geom_name, z1_base_tform_unused_weld_point)
+
+        for branch_joint_name, z1_base_tform_branch_joint in zip(
+            branch_joint_names[1:], z1_base_tform_unused_weld_points
+        ):
+            distance = branch_free_joint_initial_distance_m
+            if z1_base_tform_branch_joint.y > z1_base_tform_pillar.y:
+                distance *= -1
+            set_z1_base_tform_free_joint_pose(
+                branch_joint_name,
+                z1_base_tform_branch_joint * Pose3(z=distance, rx=90, degrees=True),
+            )
+
+        """x_offset = 0.05
         y_offset = 0.1
         z_offset = -0.235 + peduncle_to_grab * peduncle_z_distance
         plant_x_pos = peduncle_target_pose[0] + x_offset
@@ -59,76 +156,73 @@ class Z1ReplayEnv(BaseEnv):
             peduncle_target_pose[1] + y_offset if peduncle_target_pose[1] < 0 else peduncle_target_pose[1] - y_offset
         )
         plant_y_pos = peduncle_target_pose[1] + y_offset
-        plant_z_pos = peduncle_target_pose[2] + z_offset
+        plant_z_pos = peduncle_target_pose[2] + z_offset"""
 
-        peduncle_rotation = Rotation.from_quat(peduncle_target_pose[3:7], scalar_first=True).as_quat(scalar_first=True)
-        peduncle_rotation = np.array([1.0, 0.0, 0.0, 0.0])
+        """peduncle_rotation = np.array([0.0, 0.0, 0.0, 1.0])
 
-        pillar_pos = np.array([plant_x_pos, plant_y_pos, 0.3 + plant_z_pos])
+        z1_base_tform_hook_closed_pose = Pose3(
+            x=z1_base_tform_gripping_pose[0],
+            y=z1_base_tform_gripping_pose[1],
+            z=z1_base_tform_gripping_pose[2],
+            rx=peduncle_rotation[0],
+            ry=peduncle_rotation[1],
+            rz=peduncle_rotation[2],
+            w=peduncle_rotation[3],
+        )
+        weld_point_tform_branch_initial_pose = Pose3(x=1)"""
+
+        """pillar_pos = np.array([plant_x_pos, plant_y_pos, 0.3 + plant_z_pos])
         branch1_weld_point_pos = np.array(
             [
                 plant_x_pos,
                 -0.025 + plant_y_pos,
-                1 * peduncle_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_z_distance,
+                1 * peduncle_nominal_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_nominal_z_distance,
             ]
         )
         branch2_weld_point_pos = np.array(
             [
                 plant_x_pos,
                 -0.025 + plant_y_pos,
-                2 * peduncle_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_z_distance,
+                2 * peduncle_nominal_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_nominal_z_distance,
             ]
         )
         branch3_weld_point_pos = np.array(
             [
                 plant_x_pos,
                 -0.025 + plant_y_pos,
-                3 * peduncle_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_z_distance,
+                3 * peduncle_nominal_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_nominal_z_distance,
             ]
-        )
+        )"""
 
-        body_name = "pillar"
-        body_id = self.model.body(body_name).id
-        self.model.body_pos[body_id] = pillar_pos
-
-        branch1_weld_point_name = "branch1_weld_point"
-        branch1_weld_point_id = self.model.body(branch1_weld_point_name).id
-        self.model.body_pos[branch1_weld_point_id] = branch1_weld_point_pos
-        # self.model.body_quat[branch1_weld_point_id] = peduncle_rotation
-
-        branch2_weld_point_name = "branch2_weld_point"
-        branch2_weld_point_id = self.model.body(branch2_weld_point_name).id
-        self.model.body_pos[branch2_weld_point_id] = branch2_weld_point_pos
-        # self.model.body_quat[branch2_weld_point_id] = peduncle_rotation
-
-        branch3_weld_point_name = "branch3_weld_point"
-        branch3_weld_point_id = self.model.body(branch3_weld_point_name).id
-        self.model.body_pos[branch3_weld_point_id] = branch3_weld_point_pos
-        # self.model.body_quat[branch3_weld_point_id] = peduncle_rotation
-
-        joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
-
-        joint_of_branch1_id = joint_names.index("joint_of_branch1")
+        """joint_of_branch1_id = joint_names.index("joint_of_branch1")
         branch1_qpos_adr = self.model.jnt_qposadr[joint_of_branch1_id]
-        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = np.array(
-            [branch1_weld_point_pos[0], branch1_weld_point_pos[1] - 1, branch1_weld_point_pos[2]]
-        )
-        self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = peduncle_rotation
+        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = (
+            Pose3(z=1 * peduncle_nominal_z_distance - 2 * peduncle_to_grab * peduncle_nominal_z_distance)
+            * z1_base_tform_hook_closed_pose
+            * hook_closed_pose_tform_weld_point
+            * weld_point_tform_branch_initial_pose
+        ).pos.to_array()
+        # self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = peduncle_rotation
 
         joint_of_branch2_id = joint_names.index("joint_of_branch2")
         branch2_qpos_adr = self.model.jnt_qposadr[joint_of_branch2_id]
-        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = np.array(
-            [branch2_weld_point_pos[0], branch2_weld_point_pos[1] - 1, branch2_weld_point_pos[2]]
-        )
-        self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = peduncle_rotation
+        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = (
+            Pose3(z=2 * peduncle_nominal_z_distance - 2 * peduncle_to_grab * peduncle_nominal_z_distance)
+            * z1_base_tform_hook_closed_pose
+            * hook_closed_pose_tform_weld_point
+            * weld_point_tform_branch_initial_pose
+        ).pos.to_array()
+        # self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = peduncle_rotation
 
         joint_of_branch3_id = joint_names.index("joint_of_branch3")
         branch3_qpos_adr = self.model.jnt_qposadr[joint_of_branch3_id]
-        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = np.array(
-            [branch3_weld_point_pos[0], branch3_weld_point_pos[1] - 1, branch3_weld_point_pos[2]]
-        )
-        self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = peduncle_rotation
-        print(self.data.qpos)
+        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = (
+            Pose3(z=3 * peduncle_nominal_z_distance - 2 * peduncle_to_grab * peduncle_nominal_z_distance)
+            * z1_base_tform_hook_closed_pose
+            * hook_closed_pose_tform_weld_point
+            * weld_point_tform_branch_initial_pose
+        ).pos.to_array()
+        # self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = peduncle_rotation"""
 
         self.reattach_all_welds()
 
