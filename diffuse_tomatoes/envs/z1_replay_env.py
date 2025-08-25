@@ -1,7 +1,5 @@
 """A module that provides a MuJoCo environment for replaying recorded trajectories."""
 
-import os
-
 import mujoco
 import numcodecs
 import numpy as np
@@ -22,7 +20,7 @@ class Z1ReplayEnv(BaseEnv):
 
     def __init__(self, zarr_file_path: str):
         """Initialize the replay environment with a trajectory file."""
-        super().__init__(os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml"))
+        super().__init__()
 
         self._action_data = self.load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,

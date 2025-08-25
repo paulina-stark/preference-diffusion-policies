@@ -1,17 +1,19 @@
 """A module that provides a MuJoCo environment to teleoperate the simulated arm."""
 
-import os
 import mujoco
 import numpy as np
-from .base_env import BaseEnv
+
 from diffuse_tomatoes.envs import detach_branches
+
+from .base_env import BaseEnv
+
 
 class Z1TeleopEnv(BaseEnv):
     """A class that provides a MuJoCo environment to teleoperate the simulated arm."""
 
     def __init__(self):
         """Construct the MuJoCo environment."""
-        super().__init__(os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml"))
+        super().__init__()
 
     def reset(self, seed=None, options=None):
         """Reset the environment and return the initial observation."""
@@ -33,7 +35,6 @@ class Z1TeleopEnv(BaseEnv):
 
     def _set_plant_pose_in_front_of_arm(self, x_offset=0.5, y_offset=0.0, z_offset=0.1):
         """Set the plant (pillar and branches) to a fixed pose in front of the arm."""
-        
         # Set the pillar position.
         pillar_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "pillar")
         self.model.body_pos[pillar_body_id] = np.array([x_offset, y_offset, z_offset])
@@ -62,7 +63,7 @@ class Z1TeleopEnv(BaseEnv):
         # Set the position of branch 2.
         joint_of_branch2_id = joint_names.index("joint_of_branch2")
         branch2_qpos_adr = self.model.jnt_qposadr[joint_of_branch2_id]
-        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = pos_branch_2 *10.2
+        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = pos_branch_2 * 10.2
         self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
 
         # Set the position of branch 3.
@@ -70,7 +71,7 @@ class Z1TeleopEnv(BaseEnv):
         branch3_qpos_adr = self.model.jnt_qposadr[joint_of_branch3_id]
         self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = pos_branch_3 * 10.2
         self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
-                
+
         # Set the branch joint positions (assuming free joints).
         detach_branches.reattach_all(self.data, self.branch_geoms, self.welds)
 
