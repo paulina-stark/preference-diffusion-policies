@@ -25,6 +25,7 @@ class ReplayPolicy(torch.nn.Module):
             zarr_file_path=zarr_file_path,
         )
 
+        self._action_data = self._dont_double_open_hook(self._action_data)
         self._action_data = self._move_eef_down_slightly_when_closing_hook(self._action_data)
 
         self._action_data = {
@@ -117,26 +118,54 @@ class ReplayPolicy(torch.nn.Module):
         # No state to reset in this random policy
         # self._episode_id = 0
 
+    def _dont_double_open_hook(
+        self,
+        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]],
+    ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        """Don't open the hook again once it has gripped.
+
+        Args:
+            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
+
+        Returns:
+            A mapping from episode ids to the Z1 trajectory data recording, but altered in the above stated way.
+        """
+        ret_dict = {}
+        for k, v in arm_movement_data.items():
+            angles, timestamps = v
+            diff_arr = np.diff(angles[:, -1])
+            change_indices = np.where(diff_arr != 0)[0] + 1
+            if change_indices.size == 0:
+                print(f"WARNING: for episode {k}, the hook was neither opened nor closed!")
+                continue
+            angles[change_indices[0] : change_indices[-1], -1] = angles[:, -1].max()
+            ret_dict[k] = angles, timestamps
+        return ret_dict
+
     def _move_eef_down_slightly_when_closing_hook(
         self,
         arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]],
     ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
-        """Move.
+        """Move the arm down slightly when closing the gripper and up when opening it.
 
         Args:
             arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
-            hook_geom_name: The hook thumper geom's name in the scene XML file.
 
         Returns:
-            A mapping from episode id to peduncle geom target pose as a 7-dimensional numpy array ([x, y, z, w, rx, ry, rz]).
+            A mapping from episode ids to the Z1 trajectory data recording, but altered in the above stated way.
         """
         joint_id_to_move = 3
-        angle_to_move_by_rad = np.radians(10)
+        angle_to_move_by_rad = np.radians(20)
+        step_blur_kernel_size = 2
 
         ret_dict = {}
         for k, v in arm_movement_data.items():
             angles, timestamps = v
             mask = angles[:, -1] != 0
-            angles[mask, joint_id_to_move] += angle_to_move_by_rad
+            angle_adaptation = np.zeros_like(angles[:, joint_id_to_move])
+            angle_adaptation[mask] += angle_to_move_by_rad
+            kernel = np.ones(step_blur_kernel_size) / step_blur_kernel_size
+            angle_adaptation_blurred = np.convolve(angle_adaptation, kernel, mode="same")
+            angles[:, joint_id_to_move] += angle_adaptation_blurred
             ret_dict[k] = angles, timestamps
         return ret_dict
