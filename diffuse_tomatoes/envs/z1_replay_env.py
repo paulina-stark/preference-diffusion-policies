@@ -31,6 +31,39 @@ class Z1ReplayEnv(BaseEnv):
         )
 
         self._episode_id = 0
+        self._letting_go_counter = 0
+
+        self._harvesting_success_episode_ids = []
+
+        self._pillar_geom_name = "pillar"
+        self._weld_point_geom_names = [
+            "branch1_weld_point",
+            "branch2_weld_point",
+            "branch3_weld_point",
+            "branch4_weld_point",
+            "branch5_weld_point",
+            "branch6_weld_point",
+        ]
+        self._branch_geom_names = [
+            "branch1_geom",
+            "branch2_geom",
+            "branch3_geom",
+            "branch4_geom",
+            "branch5_geom",
+            "branch6_geom",
+        ]
+        self._branch_joint_names = [
+            "joint_of_branch1",
+            "joint_of_branch2",
+            "joint_of_branch3",
+            "joint_of_branch4",
+            "joint_of_branch5",
+            "joint_of_branch6",
+        ]
+        self._gripper_mover_geom_names = ["gripper_mover_box1", "gripper_mover_box2", "gripper_mover_box3"]
+        self._gripper_stator_geom_names = ["gripper_stator_box1", "gripper_stator_box2"]
+        self._gripper_joint_name = "jointGripper"
+        self._box_bottom_plate_geom_name = "box_bottom_plate"
 
     def _set_peduncle_target_pose(self, episode_id: int):
         """Set the peduncle target pose for the given episode id."""
@@ -49,23 +82,16 @@ class Z1ReplayEnv(BaseEnv):
                 scalar_last=False
             )
 
-        # Define the object names.
-        pillar_geom_name = "pillar"
-        weld_point_geom_names = ["branch1_weld_point", "branch2_weld_point", "branch3_weld_point"]
-        branch_geom_names = ["branch1_geom", "branch2_geom", "branch3_geom"]
-        branch_joint_names = ["joint_of_branch1", "joint_of_branch2", "joint_of_branch3"]
-
-        # TODO: cstrobel: make some peduncles move to the side and randomize the unwanted peduncle's poses
         # Define the configuration values.
-        total_number_of_branches = 1
+        total_number_of_branches_to_use = (2, 6)
         gripping_x_offset_m = 0.05
-        gripping_y_offset_m = -0.05
+        gripping_y_offset_m = -0.07
         gripping_z_offset_m = -0.02
-        branch_nominal_z_distance_m = 0.2
+        branch_nominal_z_distance_m = 0.15
         branch_position_variation_m = 0.05
-        branch_rotation_variation_deg = 5
+        branch_rotation_variation_deg = 20
         distance_pillar_center_axis_to_weld_point_m = 0.0275
-        probability_of_branch_looking_to_right_of_pillar = 0.7
+        probability_of_branch_looking_to_right_of_pillar = 0.5
         branch_free_joint_initial_distance_m = 0.12
 
         z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[episode_id]
@@ -96,8 +122,16 @@ class Z1ReplayEnv(BaseEnv):
         z1_base_tform_pillar = Pose3(pos=(z1_base_tform_target_weld_point).pos) * weld_point_tform_pillar_center
 
         # Calculate the z1_base tform unused branches' weld point transforms (all but the first one).
+        number_of_branches_to_use = np.random.randint(
+            low=total_number_of_branches_to_use[0], high=total_number_of_branches_to_use[1]
+        )
+        all_unused_branches = np.array(list(range(len(self._weld_point_geom_names) - 1)))
+        np.random.shuffle(all_unused_branches)
+        branch_ids_to_move_far_away = all_unused_branches[
+            : len(self._weld_point_geom_names) - 1 - (number_of_branches_to_use - 1)
+        ]
         z1_base_tform_unused_weld_points = []
-        for i in range(len(weld_point_geom_names[1:])):
+        for i in range(len(self._weld_point_geom_names) - 1):
             x = z1_base_tform_pillar.x
             y = (
                 z1_base_tform_pillar.y + distance_pillar_center_axis_to_weld_point_m
@@ -106,37 +140,39 @@ class Z1ReplayEnv(BaseEnv):
             )
             z = (
                 z1_base_tform_target_weld_point.z
-                + ((i % 2) - 0.5) * 2 * branch_nominal_z_distance_m
+                - ((i % 2) - 0.5) * 2 * (i // 2 + 1) * branch_nominal_z_distance_m
                 + (np.random.rand(1) - 0.5) * 2 * branch_position_variation_m
             )
             rx = 90 + (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
             ry = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
             rz = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            if i in branch_ids_to_move_far_away:
+                y = -10.0
             z1_base_tform_unused_weld_points.append(
                 Pose3(x=float(x), y=float(y), z=float(z), rx=float(rx), ry=float(ry), rz=float(rz), degrees=True)
             )
 
         # Color the target branch (which is always the first one) in red and all others in green.
-        for i, peduncle_name in enumerate(branch_geom_names):
+        for i, peduncle_name in enumerate(self._branch_geom_names):
             geom_id = self.model.geom(peduncle_name).id
             if i == 0:
                 self.model.geom_rgba[geom_id, :] = [1, 0, 0, 1]
             else:
                 self.model.geom_rgba[geom_id, :] = [0, 1, 0, 1]
 
-        set_z1_base_tform_geom_pose(pillar_geom_name, z1_base_tform_pillar)
-        set_z1_base_tform_geom_pose(weld_point_geom_names[0], z1_base_tform_target_weld_point)
+        set_z1_base_tform_geom_pose(self._pillar_geom_name, z1_base_tform_pillar)
+        set_z1_base_tform_geom_pose(self._weld_point_geom_names[0], z1_base_tform_target_weld_point)
         set_z1_base_tform_free_joint_pose(
-            branch_joint_names[0],
+            self._branch_joint_names[0],
             z1_base_tform_target_weld_point * Pose3(z=branch_free_joint_initial_distance_m, rx=90, degrees=True),
         )
         for weld_point_geom_name, z1_base_tform_unused_weld_point in zip(
-            weld_point_geom_names[1:], z1_base_tform_unused_weld_points
+            self._weld_point_geom_names[1:], z1_base_tform_unused_weld_points
         ):
             set_z1_base_tform_geom_pose(weld_point_geom_name, z1_base_tform_unused_weld_point)
 
         for branch_joint_name, z1_base_tform_branch_joint in zip(
-            branch_joint_names[1:], z1_base_tform_unused_weld_points
+            self._branch_joint_names[1:], z1_base_tform_unused_weld_points
         ):
             distance = branch_free_joint_initial_distance_m
             if z1_base_tform_branch_joint.y > z1_base_tform_pillar.y:
@@ -146,86 +182,13 @@ class Z1ReplayEnv(BaseEnv):
                 z1_base_tform_branch_joint * Pose3(z=distance, rx=90, degrees=True),
             )
 
-        """x_offset = 0.05
-        y_offset = 0.1
-        z_offset = -0.235 + peduncle_to_grab * peduncle_z_distance
-        plant_x_pos = peduncle_target_pose[0] + x_offset
-        plant_y_pos = (
-            peduncle_target_pose[1] + y_offset if peduncle_target_pose[1] < 0 else peduncle_target_pose[1] - y_offset
-        )
-        plant_y_pos = peduncle_target_pose[1] + y_offset
-        plant_z_pos = peduncle_target_pose[2] + z_offset"""
-
-        """peduncle_rotation = np.array([0.0, 0.0, 0.0, 1.0])
-
-        z1_base_tform_hook_closed_pose = Pose3(
-            x=z1_base_tform_gripping_pose[0],
-            y=z1_base_tform_gripping_pose[1],
-            z=z1_base_tform_gripping_pose[2],
-            rx=peduncle_rotation[0],
-            ry=peduncle_rotation[1],
-            rz=peduncle_rotation[2],
-            w=peduncle_rotation[3],
-        )
-        weld_point_tform_branch_initial_pose = Pose3(x=1)"""
-
-        """pillar_pos = np.array([plant_x_pos, plant_y_pos, 0.3 + plant_z_pos])
-        branch1_weld_point_pos = np.array(
-            [
-                plant_x_pos,
-                -0.025 + plant_y_pos,
-                1 * peduncle_nominal_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_nominal_z_distance,
-            ]
-        )
-        branch2_weld_point_pos = np.array(
-            [
-                plant_x_pos,
-                -0.025 + plant_y_pos,
-                2 * peduncle_nominal_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_nominal_z_distance,
-            ]
-        )
-        branch3_weld_point_pos = np.array(
-            [
-                plant_x_pos,
-                -0.025 + plant_y_pos,
-                3 * peduncle_nominal_z_distance + plant_z_pos - 2 * peduncle_to_grab * peduncle_nominal_z_distance,
-            ]
-        )"""
-
-        """joint_of_branch1_id = joint_names.index("joint_of_branch1")
-        branch1_qpos_adr = self.model.jnt_qposadr[joint_of_branch1_id]
-        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = (
-            Pose3(z=1 * peduncle_nominal_z_distance - 2 * peduncle_to_grab * peduncle_nominal_z_distance)
-            * z1_base_tform_hook_closed_pose
-            * hook_closed_pose_tform_weld_point
-            * weld_point_tform_branch_initial_pose
-        ).pos.to_array()
-        # self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = peduncle_rotation
-
-        joint_of_branch2_id = joint_names.index("joint_of_branch2")
-        branch2_qpos_adr = self.model.jnt_qposadr[joint_of_branch2_id]
-        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = (
-            Pose3(z=2 * peduncle_nominal_z_distance - 2 * peduncle_to_grab * peduncle_nominal_z_distance)
-            * z1_base_tform_hook_closed_pose
-            * hook_closed_pose_tform_weld_point
-            * weld_point_tform_branch_initial_pose
-        ).pos.to_array()
-        # self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = peduncle_rotation
-
-        joint_of_branch3_id = joint_names.index("joint_of_branch3")
-        branch3_qpos_adr = self.model.jnt_qposadr[joint_of_branch3_id]
-        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = (
-            Pose3(z=3 * peduncle_nominal_z_distance - 2 * peduncle_to_grab * peduncle_nominal_z_distance)
-            * z1_base_tform_hook_closed_pose
-            * hook_closed_pose_tform_weld_point
-            * weld_point_tform_branch_initial_pose
-        ).pos.to_array()
-        # self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = peduncle_rotation"""
-
         self.reattach_all_welds()
 
-        # Wait until the welds have moved to their attachment points.
-        self.data.ctrl[:] = np.array([0.0] * 7)
+        # Wait until the welds have moved to their attachment points and move the arm to the starting pose of the new episode.
+        reset_action = self._action_data[self._episode_id][0][0].copy()
+        reset_action[-2] -= np.pi / 2.0
+        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
+        self.data.ctrl[:] = reset_action
         mujoco.mj_step(self.model, self.data, nstep=800)
 
         self.data.time = 0.0
@@ -264,12 +227,66 @@ class Z1ReplayEnv(BaseEnv):
 
     def reset(self):
         """Reset the environment and return the initial observation."""
+        self._letting_go_counter = 0
+        branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
+        self.model.geom_conaffinity[branch_geom_id] = 3
         obs, info = super().reset()
         self._set_peduncle_target_pose(self._episode_id)
         return obs, info
 
     def step(self, action, nstep=1):
         """Take a step in the environment using the provided action."""
+        # Determine if the peduncle is still connected to the pillar.
+        peduncle_still_welded_on = False
+        detachable_branch_geom_name = list(self.branch_geoms.keys())[0]
+        detachable_branch_geom_id = self.model.body(detachable_branch_geom_name).id
+        weld_id = self.welds[detachable_branch_geom_name]
+        if not (weld_id == -1 or detachable_branch_geom_id == -1):
+            peduncle_still_welded_on = self.data.eq_active[weld_id] == 1
+
+        # Determine the gripper state.
+        gripper_open = (
+            self.data.qpos[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, self._gripper_joint_name)] > 0.03
+        )
+
+        # The friction should be high if the gripper is closed and the peduncle is not attached anymore in order to clamp the peduncle firmly.
+        new_sliding_friction = 0.001
+        new_torsional_friction = 0.001
+        new_rolling_friction = 0.001
+        if not gripper_open and not peduncle_still_welded_on:
+            new_sliding_friction = 10
+            new_torsional_friction = 10
+            new_rolling_friction = 10
+        self.model.geom_friction[
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, self._branch_geom_names[0])
+        ] = [new_sliding_friction, new_torsional_friction, new_rolling_friction]
+
+        # Disable contacts between the hook and the branch when putting the branch in the box.
+        if gripper_open and not peduncle_still_welded_on:
+            self._letting_go_counter += 1
+            if self._letting_go_counter > 5:
+                branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
+                self.model.geom_conaffinity[branch_geom_id] = 1
+
+        # Check if the branch is touching the box bottom plate (which means, that it was a successful harvesting motion).
+        branch_is_placed_in_box = False
+        for i in range(self.data.ncon):
+            contact = self.data.contact[i]
+            contact_names = set([self.model.geom(contact.geom1).name, self.model.geom(contact.geom2).name])
+            if self._box_bottom_plate_geom_name in contact_names and self._branch_geom_names[0] in contact_names:
+                branch_is_placed_in_box = True
+        if branch_is_placed_in_box:
+            if not self._episode_id in self._harvesting_success_episode_ids:
+                self._harvesting_success_episode_ids.append(self._episode_id)
+                print("Successfully harvested in episodes:", self._harvesting_success_episode_ids)
+                not_successful = sorted(
+                    list(
+                        set(list(range(max(self._harvesting_success_episode_ids))))
+                        - set(self._harvesting_success_episode_ids)
+                    )
+                )
+                print("Not successfully harvested in episodes:", not_successful)
+
         if len(action) == 0:
             obs = self._get_obs()
             terminated = True
