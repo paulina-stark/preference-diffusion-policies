@@ -86,7 +86,7 @@ class Z1ReplayEnv(BaseEnv):
         total_number_of_branches_to_use = (2, 6)
         gripping_x_offset_m = 0.05
         gripping_y_offset_m = -0.07
-        gripping_z_offset_m = -0.02
+        gripping_z_offset_m = -0.045
         branch_nominal_z_distance_m = 0.15
         branch_position_variation_m = 0.05
         branch_rotation_variation_deg = 20
@@ -264,7 +264,7 @@ class Z1ReplayEnv(BaseEnv):
         # Disable contacts between the hook and the branch when putting the branch in the box.
         if gripper_open and not peduncle_still_welded_on:
             self._letting_go_counter += 1
-            if self._letting_go_counter > 5:
+            if self._letting_go_counter > 3:
                 branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
                 self.model.geom_conaffinity[branch_geom_id] = 1
 
