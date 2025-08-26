@@ -11,9 +11,9 @@ from .base_env import BaseEnv
 class Z1TeleopEnv(BaseEnv):
     """A class that provides a MuJoCo environment to teleoperate the simulated arm."""
 
-    def __init__(self):
+    def __init__(self, nstep: int = 1):
         """Construct the MuJoCo environment."""
-        super().__init__()
+        super().__init__(nstep=nstep)
 
     def reset(self, seed=None, options=None):
         """Reset the environment and return the initial observation."""
@@ -21,8 +21,8 @@ class Z1TeleopEnv(BaseEnv):
         self._set_plant_pose_in_front_of_arm()
         return obs, info
 
-    def step(self, action, nstep=1):
-        return super().step(action, nstep)
+    def step(self, action):
+        return super().step(action)
 
     def render(self, mode="human", debug=False):
         super().render(mode, debug)

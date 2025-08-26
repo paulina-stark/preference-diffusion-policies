@@ -5,12 +5,11 @@ from importlib import import_module
 
 import gymnasium as gym
 import numpy as np
-import torch
 import yaml
 import zarr
 from diffusion_policy.codecs.imagecodecs_numcodecs import JpegXl, register_codecs
-from diffusion_policy.common.pytorch_util import dict_apply
 from diffusion_policy.common.replay_buffer import ReplayBuffer
+from gymnasium.wrappers.rendering import RecordVideo
 
 from diffuse_tomatoes.policies.base_policy import BasePolicy
 
@@ -30,6 +29,7 @@ def rollout_runner(
     output_path: str,
     obs_to_record: str | None = None,
     real_time: bool = True,
+    record_video: bool = False,
 ):
     """Runs a policy in a specified environment, allowing for real-time control and rendering.
 
@@ -46,6 +46,7 @@ def rollout_runner(
         output_path (str): The path to save the recorded rollout data, if recording is enabled.
         obs_to_record (str | None): A comma-separated list of observation keys to record. If None, all observations are recorded.
         real_time (bool): If True, the control loop will run in real-time. If False, it will run as fast as possible.
+        record_video (bool): If true, record video.
     """
     policy_module, policy_class = policy_class.rsplit(":", 1)
     policy_config = yaml.safe_load(policy_config)
@@ -54,14 +55,17 @@ def rollout_runner(
 
     env_module, env_class = env_class.rsplit(":", 1)
     env_config = yaml.safe_load(env_config)
-    env: gym.Env = getattr(import_module(env_module), env_class)(**env_config)
+    base_env: gym.Env = getattr(import_module(env_module), env_class)(render_mode="rgb_array", **env_config)
+    env = base_env
+    if record_video:
+        env = RecordVideo(env, video_folder=".")
 
     obs_to_record = obs_to_record.split(",") if obs_to_record else None
 
     render_frequency = render_frequency
     desired_control_frequency = desired_control_frequency
 
-    sim_timestep = env.sim_timestep
+    sim_timestep = base_env.sim_timestep
     sim_substeps = max(1, int(round((1.0 / desired_control_frequency) / sim_timestep)))
     actual_control_dt = sim_substeps * sim_timestep
     actual_control_frequency = 1.0 / actual_control_dt
@@ -70,6 +74,8 @@ def rollout_runner(
     print(f"Desired control frequency: {desired_control_frequency:.2f} Hz")
     print(f"Actual control frequency: {actual_control_frequency:.2f} Hz")
     print(f"Simulation substeps: {sim_substeps}")
+
+    base_env.set_nstep(sim_substeps)
 
     if record:
         assert output_path, "Output path must be specified for recording."
@@ -87,11 +93,11 @@ def rollout_runner(
             control_loop_start = time.time()
             obs_th = dict_apply(obs, lambda x: torch.tensor(x, device=device, dtype=torch.float32))
             actions = policy(obs_th).detach().cpu().numpy()
-            next_obs, reward, terminated, truncated, info = env.step(actions, nstep=sim_substeps)
+            next_obs, reward, terminated, truncated, info = env.step(actions)
 
             if render:
                 if control_loop_start >= next_render_sync:
-                    env.render(debug=True)
+                    base_env.render(debug=True)
                     while next_render_sync < control_loop_start:
                         next_render_sync += 1.0 / render_frequency
 

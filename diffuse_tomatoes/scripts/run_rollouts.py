@@ -17,6 +17,7 @@ from diffuse_tomatoes.runner.rollout_runner import rollout_runner
 @click.option("--output-path", type=str, default="", help="Path to save the recorded rollout data.")
 @click.option("--obs-to-record", type=str, default=None, help="Comma-separated list of observation keys to record. If None, all observations are recorded.")
 @click.option("--real-time/--no-real-time", is_flag=True, default=True, help="Run in real-time mode if True, otherwise run as fast as possible.")
+@click.option("--record-video/--no-record-video", is_flag=True, default=False, help="Record videos of rollouts")
 def _main(**args):
     """Run rollouts with the specified policy and environment."""
     rollout_runner(**args)

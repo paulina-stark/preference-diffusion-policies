@@ -18,9 +18,9 @@ np.random.seed(1)
 class Z1ReplayEnv(BaseEnv):
     """A class that provides a MuJoCo environment for replaying recorded trajectories."""
 
-    def __init__(self, zarr_file_path: str):
+    def __init__(self, zarr_file_path: str, nstep: int = 1):
         """Initialize the replay environment with a trajectory file."""
-        super().__init__()
+        super().__init__(nstep=nstep)
 
         self._action_data = self.load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
@@ -225,7 +225,7 @@ class Z1ReplayEnv(BaseEnv):
             ret_dict[episode_id] = (trajectory_action, trajectory_timestamp)
         return ret_dict
 
-    def reset(self):
+    def reset(self, seed=None, options=None):
         """Reset the environment and return the initial observation."""
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
@@ -234,7 +234,7 @@ class Z1ReplayEnv(BaseEnv):
         self._set_peduncle_target_pose(self._episode_id)
         return obs, info
 
-    def step(self, action, nstep=1):
+    def step(self, action):
         """Take a step in the environment using the provided action."""
         # Determine if the peduncle is still connected to the pillar.
         peduncle_still_welded_on = False
@@ -294,7 +294,7 @@ class Z1ReplayEnv(BaseEnv):
             self._episode_id += 1
             return obs, 0.0, terminated, truncated, {}
         else:
-            obs, reward, terminated, truncated, info = super().step(action, nstep=nstep)
+            obs, reward, terminated, truncated, info = super().step(action)
             terminated = False
             truncated = False
             return obs, reward, terminated, truncated, info

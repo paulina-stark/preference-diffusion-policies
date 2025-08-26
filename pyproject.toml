@@ -10,6 +10,7 @@ dependencies = [
     "diffusion_policy",
     "feetech-servo-sdk",
     "gymnasium[mujoco]",
+    "gymnasium[other]",
     "imagecodecs==2024.6.1",
     "mujoco",
     "numcodecs==0.12.1",

@@ -7,7 +7,7 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 from gymnasium import spaces
-from scipy.spatial.transform import Rotation
+from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 
 from diffuse_tomatoes.envs import detach_branches
 
@@ -15,13 +15,25 @@ from diffuse_tomatoes.envs import detach_branches
 class BaseEnv(gym.Env):
     """A class that provides a base MuJoCo environment."""
 
-    def __init__(self):
+    metadata = {
+        "render_modes": [
+            "human",
+            "rgb_array",
+        ],
+        "render_fps": 60,
+    }
+
+    def __init__(self,
+                 render_mode: str | None = None,
+                 nstep: int = 1):
         """Construct the MuJoCo environment."""
         super().__init__()
         self.model = mujoco.MjModel.from_xml_path(
             os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml")
         )
         self.data = mujoco.MjData(self.model)
+
+        self._nstep = nstep
 
         self.branch_geoms = {
             "branch1": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch1_geom"),
@@ -68,6 +80,29 @@ class BaseEnv(gym.Env):
         self._scn = mujoco.MjvScene(self.model, maxgeom=10_000)
         self._con = mujoco.MjrContext(self.model, mujoco.mjtFontScale.mjFONTSCALE_150)
 
+        self.render_mode = render_mode
+        self.viewer = None
+
+        self.mujoco_renderer = MujocoRenderer(
+            self.model,
+            self.data,
+            None,
+            448,
+            448,
+            1000,
+            None,
+            "overview_cam",
+            {},
+        )
+
+    def set_nstep(self, nstep: int) -> None:
+        """Set the number of simulation substeps.
+
+        Args:
+            nstep (int): The number of substeps.
+        """
+        self._nstep = nstep
+
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         options = options or {}
@@ -82,9 +117,9 @@ class BaseEnv(gym.Env):
         info = {}
         return obs, info
 
-    def step(self, action, nstep=1):
+    def step(self, action):
         self.data.ctrl[:] = action
-        mujoco.mj_step(self.model, self.data, nstep=nstep)
+        mujoco.mj_step(self.model, self.data, nstep=self._nstep)
         detach_branches.detach_on_force(self.model, self.data, self.branch_geoms, self.welds, self.gripper_geom_ids)
         obs = self._get_obs()
         reward = 0.0
