@@ -82,6 +82,8 @@ def rollout_runner(
         print(f"Recording rollouts to {output_path}")
         replay_buffer = ReplayBuffer.create_empty_zarr(storage=zarr.MemoryStore())
 
+    if render:
+        base_env.render(debug=True)
     obs, _ = env.reset()
     compressors = {key: JpegXl(level=99, numthreads=1) if value.ndim == 4 else "disk" for key, value in obs.items()}
 
@@ -92,7 +94,7 @@ def rollout_runner(
         while True:
             control_loop_start = time.time()
             actions = policy(obs)
-            next_obs, reward, terminated, truncated, info = env.step(actions, nstep=sim_substeps)
+            next_obs, reward, terminated, truncated, info = env.step(actions)
 
             if render:
                 if control_loop_start >= next_render_sync:

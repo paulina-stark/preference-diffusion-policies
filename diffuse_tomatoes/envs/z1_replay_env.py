@@ -18,9 +18,9 @@ np.random.seed(1)
 class Z1ReplayEnv(BaseEnv):
     """A class that provides a MuJoCo environment for replaying recorded trajectories."""
 
-    def __init__(self, zarr_file_path: str, nstep: int = 1):
+    def __init__(self, zarr_file_path: str, nstep: int = 1, render_mode: str | None = None):
         """Initialize the replay environment with a trajectory file."""
-        super().__init__(nstep=nstep)
+        super().__init__(nstep=nstep, render_mode=render_mode)
 
         self._action_data = self.load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,

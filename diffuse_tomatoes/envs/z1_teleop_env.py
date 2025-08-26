@@ -1,5 +1,7 @@
 """A module that provides a MuJoCo environment to teleoperate the simulated arm."""
 
+from time import sleep
+import glfw
 import mujoco
 import numpy as np
 
@@ -11,27 +13,50 @@ from .base_env import BaseEnv
 class Z1TeleopEnv(BaseEnv):
     """A class that provides a MuJoCo environment to teleoperate the simulated arm."""
 
-    def __init__(self, nstep: int = 1):
+    def __init__(self, nstep: int = 1, render_mode: str | None = None):
         """Construct the MuJoCo environment."""
-        super().__init__(nstep=nstep)
+        super().__init__(nstep=nstep, render_mode=render_mode)
+        self.recording = False
 
     def reset(self, seed=None, options=None):
+        while not self.recording:
+            sleep(0.1)
         """Reset the environment and return the initial observation."""
         obs, info = super().reset(seed, options)
         self._set_plant_pose_in_front_of_arm()
         return obs, info
 
     def step(self, action):
-        return super().step(action)
+        obs, reward, terminated, truncated, info = super().step(action)
+        terminated = not self.recording
+        return obs, reward, terminated, truncated, info
 
     def render(self, mode="human", debug=False):
-        super().render(mode, debug)
+        if debug:
+            if not hasattr(self, "_viewer") or self._viewer is None:
+                self._viewer = mujoco.viewer.launch_passive(self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback)
+            else:
+                self._viewer.sync()
+        else:
+            return self.mujoco_renderer.render(self.render_mode)
 
     def close(self):
         pass
 
     def _get_obs(self):
         return super()._get_obs()
+
+    def _key_callback(self, keycode):
+        # SPACE toggles recording.
+        if keycode == glfw.KEY_SPACE:
+            self.recording = not self.recording
+            print(f"Recording toggled: {self.recording}")
+
+        elif keycode == glfw.KEY_ESCAPE:
+            print("Exiting viewer.")
+            if hasattr(self, "_viewer") and self._viewer is not None:
+                self._viewer.close()
+                self._viewer = None
 
     def _set_plant_pose_in_front_of_arm(self, x_offset=0.5, y_offset=0.0, z_offset=0.1):
         """Set the plant (pillar and branches) to a fixed pose in front of the arm."""
