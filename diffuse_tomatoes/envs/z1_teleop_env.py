@@ -7,10 +7,10 @@ import numpy as np
 
 from diffuse_tomatoes.envs import detach_branches
 
-from .base_env import BaseEnv
+from .z1_base_env import Z1BaseEnv
 
 
-class Z1TeleopEnv(BaseEnv):
+class Z1TeleopEnv(Z1BaseEnv):
     """A class that provides a MuJoCo environment to teleoperate the simulated arm."""
 
     def __init__(self, nstep: int = 1, render_mode: str | None = None):
@@ -98,6 +98,6 @@ class Z1TeleopEnv(BaseEnv):
         self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
 
         # Set the branch joint positions (assuming free joints).
-        detach_branches.reattach_all(self.data, self.branch_geoms, self.welds)
+        detach_branches.reattach_all(self.data, self._branch_geoms, self._welds)
 
         mujoco.mj_step(self.model, self.data, nstep=800)

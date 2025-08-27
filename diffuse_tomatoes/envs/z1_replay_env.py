@@ -9,13 +9,13 @@ from scipy.spatial.transform import Rotation
 from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
 
 from ..geometry.pose3 import Pose3
-from .base_env import BaseEnv
+from .z1_base_env import Z1BaseEnv
 
 numcodecs.register_codec(Jpegxl)
 np.random.seed(1)
 
 
-class Z1ReplayEnv(BaseEnv):
+class Z1ReplayEnv(Z1BaseEnv):
     """A class that provides a MuJoCo environment for replaying recorded trajectories."""
 
     def __init__(self, zarr_file_path: str, nstep: int = 1, render_mode: str | None = None):
@@ -34,36 +34,6 @@ class Z1ReplayEnv(BaseEnv):
         self._letting_go_counter = 0
 
         self._harvesting_success_episode_ids = []
-
-        self._pillar_geom_name = "pillar"
-        self._weld_point_geom_names = [
-            "branch1_weld_point",
-            "branch2_weld_point",
-            "branch3_weld_point",
-            "branch4_weld_point",
-            "branch5_weld_point",
-            "branch6_weld_point",
-        ]
-        self._branch_geom_names = [
-            "branch1_geom",
-            "branch2_geom",
-            "branch3_geom",
-            "branch4_geom",
-            "branch5_geom",
-            "branch6_geom",
-        ]
-        self._branch_joint_names = [
-            "joint_of_branch1",
-            "joint_of_branch2",
-            "joint_of_branch3",
-            "joint_of_branch4",
-            "joint_of_branch5",
-            "joint_of_branch6",
-        ]
-        self._gripper_mover_geom_names = ["gripper_mover_box1", "gripper_mover_box2", "gripper_mover_box3"]
-        self._gripper_stator_geom_names = ["gripper_stator_box1", "gripper_stator_box2"]
-        self._gripper_joint_name = "jointGripper"
-        self._box_bottom_plate_geom_name = "box_bottom_plate"
 
     def _set_peduncle_target_pose(self, episode_id: int):
         """Set the peduncle target pose for the given episode id."""
@@ -240,9 +210,9 @@ class Z1ReplayEnv(BaseEnv):
         """Take a step in the environment using the provided action."""
         # Determine if the peduncle is still connected to the pillar.
         peduncle_still_welded_on = False
-        detachable_branch_geom_name = list(self.branch_geoms.keys())[0]
+        detachable_branch_geom_name = list(self._branch_geoms.keys())[0]
         detachable_branch_geom_id = self.model.body(detachable_branch_geom_name).id
-        weld_id = self.welds[detachable_branch_geom_name]
+        weld_id = self._welds[detachable_branch_geom_name]
         if not (weld_id == -1 or detachable_branch_geom_id == -1):
             peduncle_still_welded_on = self.data.eq_active[weld_id] == 1
 

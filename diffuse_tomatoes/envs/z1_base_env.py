@@ -12,7 +12,7 @@ from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 from diffuse_tomatoes.envs import detach_branches
 
 
-class BaseEnv(gym.Env):
+class Z1BaseEnv(gym.Env):
     """A class that provides a base MuJoCo environment."""
 
     metadata = {
@@ -23,9 +23,7 @@ class BaseEnv(gym.Env):
         "render_fps": 60,
     }
 
-    def __init__(self,
-                 render_mode: str | None = None,
-                 nstep: int = 1):
+    def __init__(self, render_mode: str | None = None, nstep: int = 1):
         """Construct the MuJoCo environment."""
         super().__init__()
         self.model = mujoco.MjModel.from_xml_path(
@@ -35,28 +33,65 @@ class BaseEnv(gym.Env):
 
         self._nstep = nstep
 
-        self.branch_geoms = {
-            "branch1": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch1_geom"),
-            "branch2": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch2_geom"),
-            "branch3": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "branch3_geom"),
-        }
+        self._pillar_geom_name = "pillar"
+        self._gripper_joint_name = "jointGripper"
+        self._box_bottom_plate_geom_name = "box_bottom_plate"
+        self._weld_point_geom_names = [
+            "branch1_weld_point",
+            "branch2_weld_point",
+            "branch3_weld_point",
+            "branch4_weld_point",
+            "branch5_weld_point",
+            "branch6_weld_point",
+        ]
+        self._branch_geom_names = [
+            "branch1_geom",
+            "branch2_geom",
+            "branch3_geom",
+            "branch4_geom",
+            "branch5_geom",
+            "branch6_geom",
+        ]
+        self._branch_joint_names = [
+            "joint_of_branch1",
+            "joint_of_branch2",
+            "joint_of_branch3",
+            "joint_of_branch4",
+            "joint_of_branch5",
+            "joint_of_branch6",
+        ]
+        self._weld_names = [
+            "weld_branch1",
+            "weld_branch2",
+            "weld_branch3",
+            "weld_branch4",
+            "weld_branch5",
+            "weld_branch6",
+        ]
+        self._gripper_mover_geom_names = [
+            "gripper_mover_box1",
+            "gripper_mover_box2",
+            "gripper_mover_box3",
+        ]
+        self._gripper_stator_geom_names = [
+            "gripper_stator_box1",
+            "gripper_stator_box2",
+            "gripper_stator_box3",
+        ]
 
-        self.welds = {
-            "branch1": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, "weld_branch1"),
-            "branch2": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, "weld_branch2"),
-            "branch3": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, "weld_branch3"),
+        self._branch_geoms = {
+            branch_geom_name.replace("_geom", ""): mujoco.mj_name2id(
+                self.model, mujoco.mjtObj.mjOBJ_GEOM, branch_geom_name
+            )
+            for branch_geom_name in self._branch_geom_names
         }
-
-        self.gripper_geom_ids = [
+        self._welds = {
+            weld_name.replace("weld_", ""): mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, weld_name)
+            for weld_name in self._weld_names
+        }
+        self._gripper_geom_ids = [
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
-            for name in [
-                "gripper_stator_box1",
-                "gripper_stator_box2",
-                "gripper_stator_box3",
-                "gripper_mover_box1",
-                "gripper_mover_box2",
-                "gripper_mover_box3",
-            ]
+            for name in self._gripper_stator_geom_names + self._gripper_mover_geom_names
         ]
 
         obs_dim = self.model.nq + self.model.nv
@@ -120,7 +155,7 @@ class BaseEnv(gym.Env):
     def step(self, action):
         self.data.ctrl[:] = action
         mujoco.mj_step(self.model, self.data, nstep=self._nstep)
-        detach_branches.detach_on_force(self.model, self.data, self.branch_geoms, self.welds, self.gripper_geom_ids)
+        detach_branches.detach_on_force(self.model, self.data, self._branch_geoms, self._welds, self._gripper_geom_ids)
         obs = self._get_obs()
         reward = 0.0
         terminated = False
@@ -170,7 +205,7 @@ class BaseEnv(gym.Env):
 
     def reattach_all_welds(self):
         """Reattach all welds in the model."""
-        detach_branches.reattach_all(self.data, self.branch_geoms, self.welds)
+        detach_branches.reattach_all(self.data, self._branch_geoms, self._welds)
 
     def get_current_time(self):
         """Return the current simulation time in seconds."""
