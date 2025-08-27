@@ -94,9 +94,11 @@ class Z1ReplayEnv(BaseEnv):
         probability_of_branch_looking_to_right_of_pillar = 0.5
         branch_free_joint_initial_distance_m = 0.12
 
+        # If it is an episode without a gripping pose, do not attach any branches and just return (as this should be skipped anyhow).
+        if episode_id not in self._episode_id_to_target_poses_for_peduncle:
+            return
+
         z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[episode_id]
-        if z1_base_tform_gripping_pose_numpy is None:
-            raise RuntimeError(f"Could not find grippingpose for episode {episode_id}!")
 
         # Normalize the quaternion.
         z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
@@ -307,7 +309,7 @@ class Z1ReplayEnv(BaseEnv):
 
     def _get_goal_states_in_robot_base_frame(
         self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], eef_geom_id: int
-    ) -> dict[int, np.ndarray | None]:
+    ) -> dict[int, np.ndarray]:
         """Return goal states in the robot's base frame for each episode in the replay buffer.
 
         The goal state is defined as the state where the last grasp action in the episode is taken.
@@ -319,12 +321,11 @@ class Z1ReplayEnv(BaseEnv):
         Returns:
             A dictionary mapping episode ids to the end-effector poses in the robot base's frame.
             The pose is given as a 7-dimensional numpy array in the format [x, y, z, w, rx, ry, rz].
-            If no goal state can be returned for an epoisode, its dict value is set to None.
         """
         kOpenThreshold: float = 1.25
         kHysteresis: float = 0.05
 
-        return_dict: dict[int, np.ndarray | None] = {}
+        return_dict: dict[int, np.ndarray] = {}
 
         original_qpos = self.data.qpos[:7]
 
@@ -357,7 +358,7 @@ class Z1ReplayEnv(BaseEnv):
 
     def calculate_target_poses_for_peduncle(
         self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], hook_geom_name: str
-    ) -> dict[int, np.ndarray | None]:
+    ) -> dict[int, np.ndarray]:
         """Return the pose the target peduncle should be in such that it is grasped by the gripper.
 
         Args:

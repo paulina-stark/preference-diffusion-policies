@@ -21,21 +21,20 @@ class ReplayPolicy(torch.nn.Module):
             timestamp_speedup_factor: Factor by which to speed up the timestamps.
         """
         super().__init__()
-        self._action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
+        action_data_raw = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
         )
 
-        self._action_data = self._dont_double_open_hook(self._action_data)
+        self._action_data: dict[int, tuple[np.ndarray, np.ndarray, bool]] = self._dont_double_open_hook(action_data_raw)
         self._action_data = self._move_eef_down_slightly_when_closing_hook(self._action_data)
 
         self._action_data = {
-            id: (data[0], data[1] / timestamp_speedup_factor) for id, data in self._action_data.items()
+            id: (data[0], data[1] / timestamp_speedup_factor, data[2]) for id, data in self._action_data.items()
         }
         if normalize_timestamps:
-            self._action_data = {id: (data[0], data[1] - data[1][0]) for id, data in self._action_data.items()}
+            self._action_data = {id: (data[0], data[1] - data[1][0], data[2]) for id, data in self._action_data.items()}
 
         self._episode_id = 0
-        self._data = self._action_data[self._episode_id]
 
     def _load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
         self,
@@ -91,18 +90,19 @@ class ReplayPolicy(torch.nn.Module):
         Returns:
             The action to take, typically a numpy array representing the action space.
         """
-        joint_angle_data, timestamps = self._data
+        joint_angle_data, timestamps, episode_contains_gripping_motion = self._action_data[self._episode_id]
         current_timestamp = observations["timestamp"].item()
-        action = self._get_current_action(joint_angle_data, timestamps, current_timestamp)
-        action[-2] -= np.pi / 2.0
-        action[-1] = 0.05 if action[-1] < 0.01 else 0.0
 
-        if current_timestamp > timestamps[-1]:
+        if current_timestamp > timestamps[-1] or not episode_contains_gripping_motion:
             print("Just finished episode", self._episode_id)
             self._episode_id += 1
             print("Starting episode", self._episode_id)
             self._data = self._action_data[self._episode_id]
             return np.array([], dtype=np.float32)
+
+        action = self._get_current_action(joint_angle_data, timestamps, current_timestamp)
+        action[-2] -= np.pi / 2.0
+        action[-1] = 0.05 if action[-1] < 0.01 else 0.0
 
         return action.astype(np.float32)
 
@@ -114,7 +114,7 @@ class ReplayPolicy(torch.nn.Module):
     def _dont_double_open_hook(
         self,
         arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]],
-    ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    ) -> dict[int, tuple[np.ndarray, np.ndarray, bool]]:
         """Don't open the hook again once it has gripped.
 
         Args:
@@ -123,22 +123,25 @@ class ReplayPolicy(torch.nn.Module):
         Returns:
             A mapping from episode ids to the Z1 trajectory data recording, but altered in the above stated way.
         """
-        ret_dict = {}
+        ret_dict: dict[int, tuple[np.ndarray, np.ndarray, bool]] = {}
         for k, v in arm_movement_data.items():
             angles, timestamps = v
             diff_arr = np.diff(angles[:, -1])
             change_indices = np.where(diff_arr != 0)[0] + 1
-            if change_indices.size == 0:
-                print(f"WARNING: for episode {k}, the hook was neither opened nor closed!")
-                continue
-            angles[change_indices[0] : change_indices[-1], -1] = angles[:, -1].max()
-            ret_dict[k] = angles, timestamps
+            episode_contains_gripping_motion = change_indices.size != 0
+            if episode_contains_gripping_motion:
+                angles[change_indices[0] : change_indices[-1], -1] = angles[:, -1].max()
+            else:
+                print(
+                    f"WARNING: for episode {k}, the hook was neither opened nor closed! This episode should be skipped in processing."
+                )
+            ret_dict[k] = angles, timestamps, episode_contains_gripping_motion
         return ret_dict
 
     def _move_eef_down_slightly_when_closing_hook(
         self,
-        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]],
-    ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray, bool]],
+    ) -> dict[int, tuple[np.ndarray, np.ndarray, bool]]:
         """Move the arm down slightly when closing the gripper and up when opening it.
 
         Args:
@@ -153,12 +156,12 @@ class ReplayPolicy(torch.nn.Module):
 
         ret_dict = {}
         for k, v in arm_movement_data.items():
-            angles, timestamps = v
+            angles, timestamps, episode_contains_gripping_motion = v
             mask = angles[:, -1] != 0
             angle_adaptation = np.zeros_like(angles[:, joint_id_to_move])
             angle_adaptation[mask] += angle_to_move_by_rad
             kernel = np.ones(step_blur_kernel_size) / step_blur_kernel_size
             angle_adaptation_blurred = np.convolve(angle_adaptation, kernel, mode="same")
             angles[:, joint_id_to_move] += angle_adaptation_blurred
-            ret_dict[k] = angles, timestamps
+            ret_dict[k] = angles, timestamps, episode_contains_gripping_motion
         return ret_dict

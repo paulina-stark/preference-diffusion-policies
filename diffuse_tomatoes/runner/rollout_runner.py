@@ -1,7 +1,9 @@
 """This script runs a policy in a specified environment, allowing for real-time control and rendering."""
 
+import os
 import time
 from importlib import import_module
+from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
@@ -116,9 +118,10 @@ def rollout_runner(
 
                 if record:
                     data_dict = dict()
-                    for key in episode[0].keys():
-                        data_dict[key] = np.stack([x[key] for x in episode])
-                    replay_buffer.add_episode(data_dict, compressors=compressors)
+                    if episode:
+                        for key in episode[0].keys():
+                            data_dict[key] = np.stack([x[key] for x in episode])
+                        replay_buffer.add_episode(data_dict, compressors=compressors)
 
                 episode = list()
 
@@ -143,5 +146,6 @@ def rollout_runner(
         env.close()
         if record:
             print("Saving recorded rollouts...")
+            os.makedirs(Path(output_path).parent, exist_ok=True)
             with zarr.ZipStore(output_path, mode="w") as zip_store:
                 replay_buffer.save_to_store(store=zip_store, compressors=compressors)
