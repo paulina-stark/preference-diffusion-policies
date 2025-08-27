@@ -1,4 +1,5 @@
 """TeleopPolicy class for executing actions based on leader-arm input."""
+
 import numpy as np
 import torch
 
@@ -50,4 +51,3 @@ class TeleopPolicy(torch.nn.Module):
             initial_qpos: The initial qpos of all joint in the simulated envionment.
         """
         self._initial_qpos = initial_qpos
-

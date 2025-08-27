@@ -2,8 +2,8 @@
 
 from typing import Protocol
 
-import torch
 import numpy as np
+import torch
 
 
 class BasePolicy(Protocol):
@@ -19,7 +19,7 @@ class BasePolicy(Protocol):
             The policy instance on the specified device.
         """
         ...
-    
+
     def forward(self, observations: dict[str, np.ndarray]) -> np.ndarray:
         """Returns the action to take given the current observations.
 
