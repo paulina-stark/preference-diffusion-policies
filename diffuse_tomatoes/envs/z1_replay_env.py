@@ -8,7 +8,6 @@ from scipy.spatial.transform import Rotation
 
 from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
 
-from ..geometry.pose3 import Pose3
 from .z1_base_env import Z1BaseEnv
 
 numcodecs.register_codec(Jpegxl)
@@ -22,11 +21,11 @@ class Z1ReplayEnv(Z1BaseEnv):
         """Initialize the replay environment with a trajectory file."""
         super().__init__(nstep=nstep, render_mode=render_mode)
 
-        self._action_data = self.load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
+        self._action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
         )
 
-        self._episode_id_to_target_poses_for_peduncle = self.calculate_target_poses_for_peduncle(
+        self._episode_id_to_target_poses_for_peduncle = self._calculate_target_poses_for_branches(
             self._action_data, "gripper_stator_box2"
         )
 
@@ -35,175 +34,13 @@ class Z1ReplayEnv(Z1BaseEnv):
 
         self._harvesting_success_episode_ids = []
 
-    def _set_peduncle_target_pose(self, episode_id: int):
-        """Set the peduncle target pose for the given episode id."""
-
-        def set_z1_base_tform_geom_pose(geom_name: str, z1_base_tform_geom_pose: Pose3):
-            geom_id = self.model.body(geom_name).id
-            self.model.body_pos[geom_id] = z1_base_tform_geom_pose.pos.to_array()
-            self.model.body_quat[geom_id] = z1_base_tform_geom_pose.rot.to_array(scalar_last=False)
-
-        def set_z1_base_tform_free_joint_pose(free_joint_name: str, z1_base_tform_free_joint_pose: Pose3):
-            joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
-            joint_id = joint_names.index(free_joint_name)
-            joint_qpos_adr = self.model.jnt_qposadr[joint_id]
-            self.data.qpos[joint_qpos_adr : joint_qpos_adr + 3] = z1_base_tform_free_joint_pose.pos.to_array()
-            self.data.qpos[joint_qpos_adr + 3 : joint_qpos_adr + 7] = z1_base_tform_free_joint_pose.rot.to_array(
-                scalar_last=False
-            )
-
-        # Define the configuration values.
-        total_number_of_branches_to_use = (2, 6)
-        gripping_x_offset_m = 0.05
-        gripping_y_offset_m = -0.07
-        gripping_z_offset_m = -0.045
-        branch_nominal_z_distance_m = 0.15
-        branch_position_variation_m = 0.05
-        branch_rotation_variation_deg = 20
-        distance_pillar_center_axis_to_weld_point_m = 0.0275
-        probability_of_branch_looking_to_right_of_pillar = 0.5
-        branch_free_joint_initial_distance_m = 0.12
-
-        # If it is an episode without a gripping pose, do not attach any branches and just return (as this should be skipped anyhow).
-        if episode_id not in self._episode_id_to_target_poses_for_peduncle:
-            return
-
-        z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[episode_id]
-
-        # Normalize the quaternion.
-        z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
-            z1_base_tform_gripping_pose_numpy[3:7], scalar_first=True
-        ).as_quat(scalar_first=False)
-        z1_base_tform_gripping_pose = Pose3(
-            x=z1_base_tform_gripping_pose_numpy[0],
-            y=z1_base_tform_gripping_pose_numpy[1],
-            z=z1_base_tform_gripping_pose_numpy[2],
-            rx=z1_base_tform_gripping_pose_rotation[0],
-            ry=z1_base_tform_gripping_pose_rotation[1],
-            rz=z1_base_tform_gripping_pose_rotation[2],
-            w=z1_base_tform_gripping_pose_rotation[3],
-        )
-
-        # Calculate the z1_base tform to-be-gripped branch weld point transform.
-        z1_base_tform_target_weld_point = z1_base_tform_gripping_pose * Pose3(
-            x=gripping_x_offset_m, y=gripping_z_offset_m, z=gripping_y_offset_m
-        )
-
-        # Calculate the z1_base tform pillar transform.
-        weld_point_tform_pillar_center = Pose3(y=+distance_pillar_center_axis_to_weld_point_m)
-        z1_base_tform_pillar = Pose3(pos=(z1_base_tform_target_weld_point).pos) * weld_point_tform_pillar_center
-
-        # Calculate the z1_base tform unused branches' weld point transforms (all but the first one).
-        number_of_branches_to_use = np.random.randint(
-            low=total_number_of_branches_to_use[0], high=total_number_of_branches_to_use[1]
-        )
-        all_unused_branches = np.array(list(range(len(self._weld_point_geom_names) - 1)))
-        np.random.shuffle(all_unused_branches)
-        branch_ids_to_move_far_away = all_unused_branches[
-            : len(self._weld_point_geom_names) - 1 - (number_of_branches_to_use - 1)
-        ]
-        z1_base_tform_unused_weld_points = []
-        for i in range(len(self._weld_point_geom_names) - 1):
-            x = z1_base_tform_pillar.x
-            y = (
-                z1_base_tform_pillar.y + distance_pillar_center_axis_to_weld_point_m
-                if np.random.rand(1) > probability_of_branch_looking_to_right_of_pillar
-                else z1_base_tform_pillar.y - distance_pillar_center_axis_to_weld_point_m
-            )
-            z = (
-                z1_base_tform_target_weld_point.z
-                - ((i % 2) - 0.5) * 2 * (i // 2 + 1) * branch_nominal_z_distance_m
-                + (np.random.rand(1) - 0.5) * 2 * branch_position_variation_m
-            )
-            rx = 90 + (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
-            ry = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
-            rz = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
-            if i in branch_ids_to_move_far_away:
-                y = -10.0
-            z1_base_tform_unused_weld_points.append(
-                Pose3(x=float(x), y=float(y), z=float(z), rx=float(rx), ry=float(ry), rz=float(rz), degrees=True)
-            )
-
-        # Color the target branch (which is always the first one) in red and all others in green.
-        for i, peduncle_name in enumerate(self._branch_geom_names):
-            geom_id = self.model.geom(peduncle_name).id
-            if i == 0:
-                self.model.geom_rgba[geom_id, :] = [1, 0, 0, 1]
-            else:
-                self.model.geom_rgba[geom_id, :] = [0, 1, 0, 1]
-
-        set_z1_base_tform_geom_pose(self._pillar_geom_name, z1_base_tform_pillar)
-        set_z1_base_tform_geom_pose(self._weld_point_geom_names[0], z1_base_tform_target_weld_point)
-        set_z1_base_tform_free_joint_pose(
-            self._branch_joint_names[0],
-            z1_base_tform_target_weld_point * Pose3(z=branch_free_joint_initial_distance_m, rx=90, degrees=True),
-        )
-        for weld_point_geom_name, z1_base_tform_unused_weld_point in zip(
-            self._weld_point_geom_names[1:], z1_base_tform_unused_weld_points
-        ):
-            set_z1_base_tform_geom_pose(weld_point_geom_name, z1_base_tform_unused_weld_point)
-
-        for branch_joint_name, z1_base_tform_branch_joint in zip(
-            self._branch_joint_names[1:], z1_base_tform_unused_weld_points
-        ):
-            distance = branch_free_joint_initial_distance_m
-            if z1_base_tform_branch_joint.y > z1_base_tform_pillar.y:
-                distance *= -1
-            set_z1_base_tform_free_joint_pose(
-                branch_joint_name,
-                z1_base_tform_branch_joint * Pose3(z=distance, rx=90, degrees=True),
-            )
-
-        self.reattach_all_welds()
-
-        # Wait until the welds have moved to their attachment points and move the arm to the starting pose of the new episode.
-        reset_action = self._action_data[self._episode_id][0][0].copy()
-        reset_action[-2] -= np.pi / 2.0
-        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
-        self.data.ctrl[:] = reset_action
-        mujoco.mj_step(self.model, self.data, nstep=800)
-
-        self.data.time = 0.0
-
-    def load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
-        self,
-        zarr_file_path: str,
-        trajectory_action_path: str = "action.robot0_joints_pos",
-        trajectory_timestamp_path: str = "state.timestamp",
-    ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
-        """Load timestamp and trajectory from zarr datastore.
-
-        Args:
-            zarr_file_path: The zarr datastore file path.
-            trajectory_action_path: The pathon within the zarr datastore to the trajectory action data.
-            trajectory_state_path: The pathon within the zarr datastore to the trajectory state data.
-            trajectory_timestamp_path: The pathon within the zarr datastore to the timestamp data.
-
-        Returns:
-            A mapping from episode ids to tuples of numpy arrays containing the action and timestamp data.
-        """
-        ret_dict: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-        data_zarr = ReplayBuffer.create_from_path(zarr_file_path)
-        episode_ends = data_zarr.episode_ends[:]
-        for episode_id in range(len(episode_ends)):
-            start_within_episode_id = 0 if episode_id == 0 else episode_ends[episode_id - 1]
-            end_within_episode_id = episode_ends[episode_id]
-            trajectory_action = np.asarray(
-                data_zarr[trajectory_action_path][start_within_episode_id:end_within_episode_id]
-            )
-            trajectory_timestamp = np.asarray(
-                data_zarr[trajectory_timestamp_path][start_within_episode_id:end_within_episode_id]
-            )
-            ret_dict[episode_id] = (trajectory_action, trajectory_timestamp)
-        return ret_dict
-
     def reset(self, seed=None, options=None):
         """Reset the environment and return the initial observation."""
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
         obs, info = super().reset()
-        self._set_peduncle_target_pose(self._episode_id)
+        self._set_pillar_and_branches_target_poses(self._episode_id)
         return obs, info
 
     def step(self, action):
@@ -277,6 +114,38 @@ class Z1ReplayEnv(Z1BaseEnv):
         obs["timestamp"] = np.array((self.data.time,), dtype=np.float32)
         return obs
 
+    def _load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
+        self,
+        zarr_file_path: str,
+        trajectory_action_path: str = "action.robot0_joints_pos",
+        trajectory_timestamp_path: str = "state.timestamp",
+    ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        """Load timestamp and trajectory from zarr datastore.
+
+        Args:
+            zarr_file_path: The zarr datastore file path.
+            trajectory_action_path: The pathon within the zarr datastore to the trajectory action data.
+            trajectory_state_path: The pathon within the zarr datastore to the trajectory state data.
+            trajectory_timestamp_path: The pathon within the zarr datastore to the timestamp data.
+
+        Returns:
+            A mapping from episode ids to tuples of numpy arrays containing the action and timestamp data.
+        """
+        ret_dict: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+        data_zarr = ReplayBuffer.create_from_path(zarr_file_path)
+        episode_ends = data_zarr.episode_ends[:]
+        for episode_id in range(len(episode_ends)):
+            start_within_episode_id = 0 if episode_id == 0 else episode_ends[episode_id - 1]
+            end_within_episode_id = episode_ends[episode_id]
+            trajectory_action = np.asarray(
+                data_zarr[trajectory_action_path][start_within_episode_id:end_within_episode_id]
+            )
+            trajectory_timestamp = np.asarray(
+                data_zarr[trajectory_timestamp_path][start_within_episode_id:end_within_episode_id]
+            )
+            ret_dict[episode_id] = (trajectory_action, trajectory_timestamp)
+        return ret_dict
+
     def _get_goal_states_in_robot_base_frame(
         self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], eef_geom_id: int
     ) -> dict[int, np.ndarray]:
@@ -326,7 +195,7 @@ class Z1ReplayEnv(Z1BaseEnv):
 
         return return_dict
 
-    def calculate_target_poses_for_peduncle(
+    def _calculate_target_poses_for_branches(
         self, arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]], hook_geom_name: str
     ) -> dict[int, np.ndarray]:
         """Return the pose the target peduncle should be in such that it is grasped by the gripper.

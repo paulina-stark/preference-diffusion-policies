@@ -8,8 +8,11 @@ import mujoco.viewer
 import numpy as np
 from gymnasium import spaces
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
+from scipy.spatial.transform import Rotation
 
 from diffuse_tomatoes.envs import detach_branches
+
+from ..geometry.pose3 import Pose3
 
 
 class Z1BaseEnv(gym.Env):
@@ -163,6 +166,30 @@ class Z1BaseEnv(gym.Env):
         info = {}
         return obs, reward, terminated, truncated, info
 
+    def render(self, mode="human", debug=False):
+        if debug:
+            if not hasattr(self, "_viewer") or self._viewer is None:
+                self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
+            else:
+                self._viewer.sync()
+        else:
+            return self.mujoco_renderer.render(self.render_mode)
+
+    def close(self):
+        pass
+
+    def reattach_all_welds(self):
+        """Reattach all welds in the model."""
+        detach_branches.reattach_all(self.data, self._branch_geoms, self._welds)
+
+    def get_current_time(self):
+        """Return the current simulation time in seconds."""
+        return self.data.time
+
+    @property
+    def sim_timestep(self):
+        return self.model.opt.timestep
+
     def _get_obs(self):
         obs = {
             "state": np.concatenate([self.data.qpos, self.data.qvel]),
@@ -191,26 +218,135 @@ class Z1BaseEnv(gym.Env):
         mujoco.mjr_readPixels(rgb, depth, rect, self._con)
         return np.flipud(rgb)  # OpenGL origin is bottom-left
 
-    def render(self, mode="human", debug=False):
-        if debug:
-            if not hasattr(self, "_viewer") or self._viewer is None:
-                self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
+    def _set_pillar_and_branches_target_poses(
+        self,
+        episode_id: int,
+        total_number_of_branches_to_use: tuple[int, int] = (2, 6),
+        gripping_x_offset_m: float = 0.05,
+        gripping_y_offset_m: float = -0.07,
+        gripping_z_offset_m: float = -0.045,
+        branch_nominal_z_distance_m: float = 0.15,
+        branch_position_variation_m: float = 0.05,
+        branch_rotation_variation_deg: float = 20.0,
+        distance_pillar_center_axis_to_weld_point_m: float = 0.0275,
+        probability_of_branch_looking_to_right_of_pillar: float = 0.5,
+        branch_free_joint_initial_distance_m: float = 0.12,
+    ):
+        """Set the pillar and branches target poses for the given episode id."""
+
+        def set_z1_base_tform_geom_pose(geom_name: str, z1_base_tform_geom_pose: Pose3):
+            geom_id = self.model.body(geom_name).id
+            self.model.body_pos[geom_id] = z1_base_tform_geom_pose.pos.to_array()
+            self.model.body_quat[geom_id] = z1_base_tform_geom_pose.rot.to_array(scalar_last=False)
+
+        def set_z1_base_tform_free_joint_pose(free_joint_name: str, z1_base_tform_free_joint_pose: Pose3):
+            joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
+            joint_id = joint_names.index(free_joint_name)
+            joint_qpos_adr = self.model.jnt_qposadr[joint_id]
+            self.data.qpos[joint_qpos_adr : joint_qpos_adr + 3] = z1_base_tform_free_joint_pose.pos.to_array()
+            self.data.qpos[joint_qpos_adr + 3 : joint_qpos_adr + 7] = z1_base_tform_free_joint_pose.rot.to_array(
+                scalar_last=False
+            )
+
+        # If it is an episode without a gripping pose, do not attach any branches and just return (as this should be skipped anyhow).
+        if episode_id not in self._episode_id_to_target_poses_for_peduncle:
+            return
+
+        z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[episode_id]
+        if z1_base_tform_gripping_pose_numpy is None:
+            raise RuntimeError(f"Could not find gripping pose for episode {episode_id}!")
+
+        # Normalize the quaternion.
+        z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
+            z1_base_tform_gripping_pose_numpy[3:7], scalar_first=True
+        ).as_quat(scalar_first=False)
+        z1_base_tform_gripping_pose = Pose3(
+            x=z1_base_tform_gripping_pose_numpy[0],
+            y=z1_base_tform_gripping_pose_numpy[1],
+            z=z1_base_tform_gripping_pose_numpy[2],
+            rx=z1_base_tform_gripping_pose_rotation[0],
+            ry=z1_base_tform_gripping_pose_rotation[1],
+            rz=z1_base_tform_gripping_pose_rotation[2],
+            w=z1_base_tform_gripping_pose_rotation[3],
+        )
+
+        # Calculate the z1_base tform to-be-gripped branch weld point transform.
+        z1_base_tform_target_weld_point = z1_base_tform_gripping_pose * Pose3(
+            x=gripping_x_offset_m, y=gripping_z_offset_m, z=gripping_y_offset_m
+        )
+
+        # Calculate the z1_base tform pillar transform.
+        weld_point_tform_pillar_center = Pose3(y=+distance_pillar_center_axis_to_weld_point_m)
+        z1_base_tform_pillar = Pose3(pos=(z1_base_tform_target_weld_point).pos) * weld_point_tform_pillar_center
+
+        # Calculate the z1_base tform unused branches' weld point transforms (all but the first one).
+        number_of_branches_to_use = np.random.randint(
+            low=total_number_of_branches_to_use[0], high=total_number_of_branches_to_use[1]
+        )
+        all_unused_branches = np.array(list(range(len(self._weld_point_geom_names) - 1)))
+        np.random.shuffle(all_unused_branches)
+        branch_ids_to_move_far_away = all_unused_branches[
+            : len(self._weld_point_geom_names) - 1 - (number_of_branches_to_use - 1)
+        ]
+        z1_base_tform_unused_weld_points = []
+        for i in range(len(self._weld_point_geom_names) - 1):
+            x = z1_base_tform_pillar.x
+            y = (
+                z1_base_tform_pillar.y + distance_pillar_center_axis_to_weld_point_m
+                if np.random.rand(1) > probability_of_branch_looking_to_right_of_pillar
+                else z1_base_tform_pillar.y - distance_pillar_center_axis_to_weld_point_m
+            )
+            z = (
+                z1_base_tform_target_weld_point.z
+                - ((i % 2) - 0.5) * 2 * (i // 2 + 1) * branch_nominal_z_distance_m
+                + (np.random.rand(1) - 0.5) * 2 * branch_position_variation_m
+            )
+            rx = 90 + (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            ry = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            rz = (np.random.rand(1) - 0.5) * 2 * branch_rotation_variation_deg
+            if i in branch_ids_to_move_far_away:
+                y = -10.0
+            z1_base_tform_unused_weld_points.append(
+                Pose3(x=float(x), y=float(y), z=float(z), rx=float(rx), ry=float(ry), rz=float(rz), degrees=True)
+            )
+
+        # Color the target branch (which is always the first one) in red and all others in green.
+        for i, peduncle_name in enumerate(self._branch_geom_names):
+            geom_id = self.model.geom(peduncle_name).id
+            if i == 0:
+                self.model.geom_rgba[geom_id, :] = [1, 0, 0, 1]
             else:
-                self._viewer.sync()
-        else:
-            return self.mujoco_renderer.render(self.render_mode)
+                self.model.geom_rgba[geom_id, :] = [0, 1, 0, 1]
 
-    def close(self):
-        pass
+        set_z1_base_tform_geom_pose(self._pillar_geom_name, z1_base_tform_pillar)
+        set_z1_base_tform_geom_pose(self._weld_point_geom_names[0], z1_base_tform_target_weld_point)
+        set_z1_base_tform_free_joint_pose(
+            self._branch_joint_names[0],
+            z1_base_tform_target_weld_point * Pose3(z=branch_free_joint_initial_distance_m, rx=90, degrees=True),
+        )
+        for weld_point_geom_name, z1_base_tform_unused_weld_point in zip(
+            self._weld_point_geom_names[1:], z1_base_tform_unused_weld_points
+        ):
+            set_z1_base_tform_geom_pose(weld_point_geom_name, z1_base_tform_unused_weld_point)
 
-    def reattach_all_welds(self):
-        """Reattach all welds in the model."""
-        detach_branches.reattach_all(self.data, self._branch_geoms, self._welds)
+        for branch_joint_name, z1_base_tform_branch_joint in zip(
+            self._branch_joint_names[1:], z1_base_tform_unused_weld_points
+        ):
+            distance = branch_free_joint_initial_distance_m
+            if z1_base_tform_branch_joint.y > z1_base_tform_pillar.y:
+                distance *= -1
+            set_z1_base_tform_free_joint_pose(
+                branch_joint_name,
+                z1_base_tform_branch_joint * Pose3(z=distance, rx=90, degrees=True),
+            )
 
-    def get_current_time(self):
-        """Return the current simulation time in seconds."""
-        return self.data.time
+        self.reattach_all_welds()
 
-    @property
-    def sim_timestep(self):
-        return self.model.opt.timestep
+        # Wait until the welds have moved to their attachment points and move the arm to the starting pose of the new episode.
+        reset_action = self._action_data[self._episode_id][0][0].copy()
+        reset_action[-2] -= np.pi / 2.0
+        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
+        self.data.ctrl[:] = reset_action
+        mujoco.mj_step(self.model, self.data, nstep=800)
+
+        self.data.time = 0.0
