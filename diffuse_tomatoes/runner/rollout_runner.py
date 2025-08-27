@@ -96,6 +96,9 @@ def rollout_runner(
         while True:
             control_loop_start = time.time()
             actions = policy(obs)
+            if actions is None:
+                print("Returned actions is None, ending the run now.")
+                break
             next_obs, reward, terminated, truncated, info = env.step(actions)
 
             if render:

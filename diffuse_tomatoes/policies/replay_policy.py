@@ -97,7 +97,8 @@ class ReplayPolicy(torch.nn.Module):
             print("Just finished episode", self._episode_id)
             self._episode_id += 1
             print("Starting episode", self._episode_id)
-            self._data = self._action_data[self._episode_id]
+            if self._episode_id not in self._action_data:
+                return None
             return np.array([], dtype=np.float32)
 
         action = self._get_current_action(joint_angle_data, timestamps, current_timestamp)
