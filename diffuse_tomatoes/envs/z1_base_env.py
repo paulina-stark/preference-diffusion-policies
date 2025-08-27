@@ -141,9 +141,17 @@ class Z1BaseEnv(gym.Env):
         """
         self._nstep = nstep
 
-    def reset(self, seed=None, options=None):
+    def reset(self, seed: int | None = None, options: dict = {}):
+        """Reset the environment and return the initial observation.
+
+        Args:
+            seed: The seed for the RNG.
+            options: A dictionary with options.
+
+        Returns:
+            A tuple of initial observations and an info dictionary.
+        """
         super().reset(seed=seed)
-        options = options or {}
 
         if "initial_qpos" in options:
             self.data.qpos[:] = options["initial_qpos"]
@@ -155,7 +163,15 @@ class Z1BaseEnv(gym.Env):
         info = {}
         return obs, info
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
+        """Take a step in the environment using the provided action.
+
+        Args:
+            action: The control action to use for this simulation step.
+
+        Returns:
+            A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
+        """
         self.data.ctrl[:] = action
         mujoco.mj_step(self.model, self.data, nstep=self._nstep)
         detach_branches.detach_on_force(self.model, self.data, self._branch_geoms, self._welds, self._gripper_geom_ids)
@@ -166,7 +182,16 @@ class Z1BaseEnv(gym.Env):
         info = {}
         return obs, reward, terminated, truncated, info
 
-    def render(self, mode="human", debug=False):
+    def render(self, mode: str = "human", debug: bool = False) -> np.ndarray | None:
+        """Render a frame of the simulation.
+
+        Args:
+            mode: The mode to use.
+            debug: If True, launch a passive viewer and sync it, else return the image as numpy array.
+
+        Returns:
+            A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
+        """
         if debug:
             if not hasattr(self, "_viewer") or self._viewer is None:
                 self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
@@ -176,7 +201,11 @@ class Z1BaseEnv(gym.Env):
             return self.mujoco_renderer.render(self.render_mode)
 
     def close(self):
-        pass
+        """Close the simulation and clean up the environment.
+
+        Calling close on an already closed environment has no effect and won't raise an error.
+        """
+        super().close()
 
     def reattach_all_welds(self):
         """Reattach all welds in the model."""
@@ -188,6 +217,7 @@ class Z1BaseEnv(gym.Env):
 
     @property
     def sim_timestep(self):
+        """Return the current simulation model's timestep."""
         return self.model.opt.timestep
 
     def _get_obs(self):

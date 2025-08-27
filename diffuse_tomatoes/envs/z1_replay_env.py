@@ -34,8 +34,16 @@ class Z1ReplayEnv(Z1BaseEnv):
 
         self._harvesting_success_episode_ids = []
 
-    def reset(self, seed=None, options=None):
-        """Reset the environment and return the initial observation."""
+    def reset(self, seed: int | None = None, options: dict = {}):
+        """Reset the environment and return the initial observation.
+
+        Args:
+            seed: The seed for the RNG.
+            options: A dictionary with options.
+
+        Returns:
+            A tuple of initial observations and an info dictionary.
+        """
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
@@ -43,8 +51,15 @@ class Z1ReplayEnv(Z1BaseEnv):
         self._set_pillar_and_branches_target_poses(self._episode_id)
         return obs, info
 
-    def step(self, action):
-        """Take a step in the environment using the provided action."""
+    def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
+        """Take a step in the environment using the provided action.
+
+        Args:
+            action: The control action to use for this simulation step.
+
+        Returns:
+            A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
+        """
         # Determine if the peduncle is still connected to the pillar.
         peduncle_still_welded_on = False
         detachable_branch_geom_name = list(self._branch_geoms.keys())[0]
@@ -107,6 +122,13 @@ class Z1ReplayEnv(Z1BaseEnv):
             terminated = False
             truncated = False
             return obs, reward, terminated, truncated, info
+
+    def close(self):
+        """Close the simulation and clean up the environment.
+
+        Calling close on an already closed environment has no effect and won't raise an error.
+        """
+        super().close()
 
     def _get_obs(self):
         """Get the current observation from the environment."""

@@ -1,6 +1,7 @@
 """A module that provides a MuJoCo environment to teleoperate the simulated arm."""
 
 from time import sleep
+
 import glfw
 import mujoco
 import numpy as np
@@ -18,30 +19,61 @@ class Z1TeleopEnv(Z1BaseEnv):
         super().__init__(nstep=nstep, render_mode=render_mode)
         self.recording = False
 
-    def reset(self, seed=None, options=None):
+    def reset(self, seed: int | None = None, options: dict = {}) -> tuple[dict, dict]:
+        """Reset the environment and return the initial observation.
+
+        Args:
+            seed: The seed for the RNG.
+            options: A dictionary with options.
+
+        Returns:
+            A tuple of initial observations and an info dictionary.
+        """
         while not self.recording:
             sleep(0.1)
-        """Reset the environment and return the initial observation."""
         obs, info = super().reset(seed, options)
         self._set_plant_pose_in_front_of_arm()
         return obs, info
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
+        """Take a step in the environment using the provided action.
+
+        Args:
+            action: The control action to use for this simulation step.
+
+        Returns:
+            A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
+        """
         obs, reward, terminated, truncated, info = super().step(action)
         terminated = not self.recording
         return obs, reward, terminated, truncated, info
 
-    def render(self, mode="human", debug=False):
+    def render(self, mode: str = "human", debug: bool = False) -> np.ndarray | None:
+        """Render a frame of the simulation.
+
+        Args:
+            mode: The mode to use.
+            debug: If True, launch a passive viewer and sync it, else return the image as numpy array.
+
+        Returns:
+            A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
+        """
         if debug:
             if not hasattr(self, "_viewer") or self._viewer is None:
-                self._viewer = mujoco.viewer.launch_passive(self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback)
+                self._viewer = mujoco.viewer.launch_passive(
+                    self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback
+                )
             else:
                 self._viewer.sync()
-        else:
-            return self.mujoco_renderer.render(self.render_mode)
+            return None
+        return self.mujoco_renderer.render(self.render_mode)
 
     def close(self):
-        pass
+        """Close the simulation and clean up the environment.
+
+        Calling close on an already closed environment has no effect and won't raise an error.
+        """
+        super().close()
 
     def _get_obs(self):
         return super()._get_obs()
