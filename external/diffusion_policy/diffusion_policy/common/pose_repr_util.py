@@ -5,11 +5,15 @@ def convert_joints_pos_rep(
                     action_joints_pos,
 
                     base_joints_pos,
-                    pose_repr='abs',):
+                    pose_repr='absolute',):
     if pose_repr == 'absolute':
         return action_joints_pos
     elif pose_repr == 'relative':
         return action_joints_pos - base_joints_pos
+    elif pose_repr == 'relative_head':
+        joints = action_joints_pos.copy()
+        joints[..., :-1] -= base_joints_pos[:-1]
+        return joints
     else:
         raise RuntimeError(f"Unsupported pose_repr: {pose_repr}")
 
