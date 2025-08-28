@@ -16,8 +16,8 @@ class Z1TeleopEnv(Z1BaseEnv):
 
     def __init__(self, nstep: int = 1, render_mode: str | None = None):
         """Construct the MuJoCo environment."""
-        super().__init__(nstep=nstep, render_mode=render_mode)
-        self.recording = False
+        super().__init__(nstep=nstep, render_mode=render_mode, key_callback=self._key_callback)
+        self._recording = False
 
     def reset(self, seed: int | None = None, options: dict = {}) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
@@ -29,7 +29,7 @@ class Z1TeleopEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
-        while not self.recording:
+        while not self._recording:
             sleep(0.1)
         obs, info = super().reset(seed, options)
         self._set_plant_pose_in_front_of_arm()
@@ -45,7 +45,7 @@ class Z1TeleopEnv(Z1BaseEnv):
             A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
         """
         obs, reward, terminated, truncated, info = super().step(action)
-        terminated = not self.recording
+        terminated = not self._recording
         return obs, reward, terminated, truncated, info
 
     def render(self, mode: str = "human", debug: bool = False) -> np.ndarray | None:
@@ -58,15 +58,7 @@ class Z1TeleopEnv(Z1BaseEnv):
         Returns:
             A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
         """
-        if debug:
-            if not hasattr(self, "_viewer") or self._viewer is None:
-                self._viewer = mujoco.viewer.launch_passive(
-                    self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback
-                )
-            else:
-                self._viewer.sync()
-            return None
-        return self.mujoco_renderer.render(self.render_mode)
+        super().render(mode, debug)
 
     def close(self):
         """Close the simulation and clean up the environment.
@@ -81,8 +73,8 @@ class Z1TeleopEnv(Z1BaseEnv):
     def _key_callback(self, keycode):
         # SPACE toggles recording.
         if keycode == glfw.KEY_SPACE:
-            self.recording = not self.recording
-            print(f"Recording toggled: {self.recording}")
+            self._recording = not self._recording
+            print(f"Recording toggled: {self._recording}")
 
         elif keycode == glfw.KEY_ESCAPE:
             print("Exiting viewer.")

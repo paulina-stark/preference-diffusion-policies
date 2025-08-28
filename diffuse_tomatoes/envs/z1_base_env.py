@@ -1,6 +1,7 @@
 """A module that provides a base MuJoCo environment."""
 
 import os
+from typing import Callable
 
 import gymnasium as gym
 import mujoco
@@ -26,7 +27,7 @@ class Z1BaseEnv(gym.Env):
         "render_fps": 60,
     }
 
-    def __init__(self, render_mode: str | None = None, nstep: int = 1):
+    def __init__(self, render_mode: str | None = None, nstep: int = 1, key_callback: Callable | None = None):
         """Construct the MuJoCo environment."""
         super().__init__()
         self.model = mujoco.MjModel.from_xml_path(
@@ -35,6 +36,7 @@ class Z1BaseEnv(gym.Env):
         self.data = mujoco.MjData(self.model)
 
         self._nstep = nstep
+        self._key_callback = key_callback if key_callback is not None else lambda *a, **k: None
 
         self._pillar_geom_name = "pillar"
         self._gripper_joint_name = "jointGripper"
@@ -194,11 +196,13 @@ class Z1BaseEnv(gym.Env):
         """
         if debug:
             if not hasattr(self, "_viewer") or self._viewer is None:
-                self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
+                self._viewer = mujoco.viewer.launch_passive(
+                    self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback
+                )
             else:
                 self._viewer.sync()
-        else:
-            return self.mujoco_renderer.render(self.render_mode)
+            return None
+        return self.mujoco_renderer.render(self.render_mode)
 
     def close(self):
         """Close the simulation and clean up the environment.
