@@ -97,9 +97,9 @@ class DiffusionPolicy(torch.nn.Module):
             for k in observations.keys()
         }
         obs_dict = {
-                "joint_pos": obs_dict["joint_pos"],
-                "wrist_camera_right": obs_dict["wrist_camera_right"],
-                "wrist_camera_left": obs_dict["wrist_camera_left"],
+                "robot0_joints_pos": obs_dict["state.robot0_joints_pos"],
+                "camera0_rgb": obs_dict["camera0_rgb"],
+                "camera1_rgb": obs_dict["camera1_rgb"],
                 }
         obs_dict = get_real_obs_dict(obs_dict, self._shape_meta)
         obs_dict = dict_apply(

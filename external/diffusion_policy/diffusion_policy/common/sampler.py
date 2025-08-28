@@ -74,28 +74,28 @@ class SequenceSampler:
                 axis = shape_meta['obs'][key]['axis']
                 if isinstance(axis, int):
                     axis = [axis]
-                self.replay_buffer['lowdim_obs'][key] = replay_buffer[key[:-4]][:, list(axis)]
+                self.replay_buffer['lowdim_obs'][key] = replay_buffer['state.' + key[:-4]][:, list(axis)]
             elif key.endswith('quat_abs'):
                 axis = shape_meta['obs'][key]['axis']
                 if isinstance(axis, int):
                     axis = [axis]
                 # HACK for hybrid abs/relative proprioception
-                rot_in = replay_buffer[key[:-4]][:]
+                rot_in = replay_buffer['state.' + key[:-4]][:]
                 rot_out = st.Rotation.from_quat(rot_in).as_euler('XYZ')
                 self.replay_buffer['lowdim_obs'][key] = rot_out[:, list(axis)]
             elif key.endswith('axis_angle_abs'):
                 axis = shape_meta['obs'][key]['axis']
                 if isinstance(axis, int):
                     axis = [axis]
-                rot_in = replay_buffer[key[:-4]][:]
+                rot_in = replay_buffer['state.' + key[:-4]][:]
                 rot_out = st.Rotation.from_rotvec(rot_in).as_euler('XYZ')
                 self.replay_buffer['lowdim_obs'][key] = rot_out[:, list(axis)]
             else:
-                self.replay_buffer['lowdim_obs'][key] = replay_buffer[key][:]
+                self.replay_buffer['lowdim_obs'][key] = replay_buffer['state.' + key][:]
         for key in rgb_keys:
             self.replay_buffer['rgb_obs'][key] = replay_buffer[key]
         for key in action_keys:
-            self.replay_buffer['actions'][key] = replay_buffer[key]
+            self.replay_buffer['actions'][key] = replay_buffer['action.' + key]
         
         self.action_padding = action_padding
         self.indices = indices

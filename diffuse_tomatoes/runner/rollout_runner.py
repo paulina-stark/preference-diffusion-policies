@@ -141,6 +141,7 @@ def rollout_runner(
             episode.append(
                 {
                     "action": actions,
+                    "action.robot0_joints_pos": actions,
                 }
             )
             for key in obs:
