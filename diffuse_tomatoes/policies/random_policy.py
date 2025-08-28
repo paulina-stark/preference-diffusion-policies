@@ -21,7 +21,7 @@ class RandomPolicy(torch.nn.Module):
             The action to take, typically a numpy array representing the action space.
         """
         del observations
-        return np.random.randn((7,), dtype=np.float32)
+        return np.random.randn(7).astype(np.float32)
 
     def reset(self) -> None:
         """Resets the policy state, if applicable."""
