@@ -11,6 +11,7 @@ import yaml
 import zarr
 from diffusion_policy.codecs.imagecodecs_numcodecs import JpegXl, register_codecs
 from diffusion_policy.common.replay_buffer import ReplayBuffer
+from gymnasium.wrappers import TimeLimit
 from gymnasium.wrappers.rendering import RecordVideo
 
 from diffuse_tomatoes.policies.base_policy import BasePolicy
@@ -32,23 +33,25 @@ def rollout_runner(
     obs_to_record: str | None = None,
     real_time: bool = True,
     record_video: bool = False,
+    time_limit_s: float | None = 15.0,
 ):
     """Runs a policy in a specified environment, allowing for real-time control and rendering.
 
     Args:
-        desired_control_frequency (float): The desired control frequency in Hz.
-        render_frequency (float): The frequency at which to render the environment in Hz.
-        policy_class (str): The fully qualified class name of the policy to use, in the format 'module:ClassName'.
-        policy_config (str): A YAML string containing configuration parameters for the policy.
-        env_class (str): The fully qualified class name of the environment to use, in the format 'module:ClassName'.
-        env_config (str): A YAML string containing configuration parameters for the environment.
-        device (str): The device to run the policy on (e.g., 'cpu' or 'cuda').
-        render (bool): Whether to enable rendering of the environment.
-        record (bool): Whether to record the rollout.
-        output_path (str): The path to save the recorded rollout data, if recording is enabled.
-        obs_to_record (str | None): A comma-separated list of observation keys to record. If None, all observations are recorded.
-        real_time (bool): If True, the control loop will run in real-time. If False, it will run as fast as possible.
-        record_video (bool): If true, record video.
+        desired_control_frequency: The desired control frequency in Hz.
+        render_frequency: The frequency at which to render the environment in Hz.
+        policy_class: The fully qualified class name of the policy to use, in the format 'module:ClassName'.
+        policy_config: A YAML string containing configuration parameters for the policy.
+        env_class: The fully qualified class name of the environment to use, in the format 'module:ClassName'.
+        env_config: A YAML string containing configuration parameters for the environment.
+        device: The device to run the policy on (e.g., 'cpu' or 'cuda').
+        render: Whether to enable rendering of the environment.
+        record: Whether to record the rollout.
+        output_path: The path to save the recorded rollout data, if recording is enabled.
+        obs_to_record: None): A comma-separated list of observation keys to record. If None, all observations are recorded.
+        real_time: If True, the control loop will run in real-time. If False, it will run as fast as possible.
+        record_video: If True, record video.
+        time_limit_s: If not None, limit the time (in seconds) an episode runs until reset to the specified value.
     """
     policy_module, policy_class = policy_class.rsplit(":", 1)
     policy_config = yaml.safe_load(policy_config)
@@ -58,19 +61,21 @@ def rollout_runner(
     env_module, env_class = env_class.rsplit(":", 1)
     env_config = yaml.safe_load(env_config)
     base_env: gym.Env = getattr(import_module(env_module), env_class)(render_mode="rgb_array", **env_config)
-    env = base_env
-    if record_video:
-        env = RecordVideo(env, video_folder=".")
 
     obs_to_record = obs_to_record.split(",") if obs_to_record else None
-
-    render_frequency = render_frequency
-    desired_control_frequency = desired_control_frequency
 
     sim_timestep = base_env.sim_timestep
     sim_substeps = max(1, int(round((1.0 / desired_control_frequency) / sim_timestep)))
     actual_control_dt = sim_substeps * sim_timestep
     actual_control_frequency = 1.0 / actual_control_dt
+
+    env = base_env
+    if record_video:
+        env = RecordVideo(env, video_folder=".")
+    if time_limit_s is not None:
+        max_episode_steps = int(time_limit_s * actual_control_frequency)
+        env = TimeLimit(env, max_episode_steps=max_episode_steps)
+        print(f"Episode steps limit: {max_episode_steps}")
 
     print(f"Simulation frequency: {1.0 / sim_timestep:.2f} Hz")
     print(f"Desired control frequency: {desired_control_frequency:.2f} Hz")
