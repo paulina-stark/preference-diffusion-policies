@@ -200,6 +200,10 @@ class Z1BaseEnv(gym.Env):
                 self._viewer = mujoco.viewer.launch_passive(
                     self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback
                 )
+                self._viewer.cam.distance = 1.0
+                self._viewer.cam.azimuth = 40
+                self._viewer.cam.elevation = -15
+                self._viewer.cam.lookat[:] = np.array([0.0, 0.0, 0.4])
             else:
                 self._viewer.sync()
             return None
