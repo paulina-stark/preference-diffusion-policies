@@ -34,7 +34,7 @@ class Z1ReplayEnv(Z1BaseEnv):
 
         self._harvesting_success_episode_ids = []
 
-    def reset(self, seed: int | None = None, options: dict = {}):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
 
         Args:
@@ -47,7 +47,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
-        obs, info = super().reset()
+        obs, info = super().reset(seed=seed, options=options)
         self._set_pillar_and_branches_target_poses(self._episode_id)
         return obs, info
 

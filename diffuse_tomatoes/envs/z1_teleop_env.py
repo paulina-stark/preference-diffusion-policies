@@ -19,7 +19,7 @@ class Z1TeleopEnv(Z1BaseEnv):
         super().__init__(nstep=nstep, render_mode=render_mode, key_callback=self._key_callback)
         self._recording = False
 
-    def reset(self, seed: int | None = None, options: dict = {}) -> tuple[dict, dict]:
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
 
         Args:
@@ -31,7 +31,7 @@ class Z1TeleopEnv(Z1BaseEnv):
         """
         while not self._recording:
             sleep(0.1)
-        obs, info = super().reset(seed, options)
+        obs, info = super().reset(seed=seed, options=options)
         self._set_plant_pose_in_front_of_arm()
         return obs, info
 

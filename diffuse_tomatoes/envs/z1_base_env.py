@@ -143,7 +143,7 @@ class Z1BaseEnv(gym.Env):
         """
         self._nstep = nstep
 
-    def reset(self, seed: int | None = None, options: dict = {}):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
 
         Args:
@@ -153,7 +153,8 @@ class Z1BaseEnv(gym.Env):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
-        super().reset(seed=seed)
+        options = {} if options is None else options
+        super().reset(seed=seed, options=options)
 
         if "initial_qpos" in options:
             self.data.qpos[:] = options["initial_qpos"]
