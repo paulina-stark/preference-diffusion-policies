@@ -8,10 +8,10 @@ from scipy.spatial.transform import Rotation
 
 from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
 
+from ..geometry.pose3 import Pose3
 from .z1_base_env import Z1BaseEnv
 
 numcodecs.register_codec(Jpegxl)
-np.random.seed(1)
 
 
 class Z1ReplayEnv(Z1BaseEnv):
@@ -48,7 +48,31 @@ class Z1ReplayEnv(Z1BaseEnv):
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
         obs, info = super().reset(seed=seed, options=options)
-        self._set_pillar_and_branches_target_poses(self._episode_id)
+
+        # If it is an episode without a gripping pose, do not attach any branches and just return (as this should be skipped anyhow).
+        if self._episode_id not in self._episode_id_to_target_poses_for_peduncle:
+            return obs, info
+        z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[self._episode_id]
+
+        # Normalize the quaternion. MuJoCo returns quaternions in scalar first layout.
+        z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
+            z1_base_tform_gripping_pose_numpy[3:7], scalar_first=True
+        ).as_quat(scalar_first=False)
+        z1_base_tform_gripping_pose = Pose3(
+            x=z1_base_tform_gripping_pose_numpy[0],
+            y=z1_base_tform_gripping_pose_numpy[1],
+            z=z1_base_tform_gripping_pose_numpy[2],
+            rx=z1_base_tform_gripping_pose_rotation[0],
+            ry=z1_base_tform_gripping_pose_rotation[1],
+            rz=z1_base_tform_gripping_pose_rotation[2],
+            w=z1_base_tform_gripping_pose_rotation[3],
+        )
+        self._set_pillar_and_branches_target_poses(z1_base_tform_gripping_pose)
+        reset_action = self._action_data[self._episode_id][0][0].copy()
+        reset_action[-2] -= np.pi / 2.0
+        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
+        self.data.ctrl[:] = reset_action
+        self._run_simulation_for_some_time()
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:

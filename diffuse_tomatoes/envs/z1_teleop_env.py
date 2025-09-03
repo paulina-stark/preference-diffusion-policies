@@ -3,11 +3,9 @@
 from time import sleep
 
 import glfw
-import mujoco
 import numpy as np
 
-from diffuse_tomatoes.envs import detach_branches
-
+from ..geometry.pose3 import Pose3
 from .z1_base_env import Z1BaseEnv
 
 
@@ -32,7 +30,14 @@ class Z1TeleopEnv(Z1BaseEnv):
         while not self._recording:
             sleep(0.1)
         obs, info = super().reset(seed=seed, options=options)
-        self._set_plant_pose_in_front_of_arm()
+        x = float(np.random.uniform(low=0.35, high=0.65))
+        y = float(np.random.uniform(low=-0.3, high=0.3))
+        z = float(np.random.uniform(low=0.1, high=0.5))
+        rx = float(np.random.uniform(low=-20, high=20))
+        ry = float(np.random.uniform(low=-20, high=20))
+        rz = float(np.random.uniform(low=-20, high=20))
+        self._set_pillar_and_branches_target_poses(Pose3(x=x, y=y, z=z, rx=90.0 + rx, ry=ry, rz=rz, degrees=True))
+        self._run_simulation_for_some_time()
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
@@ -81,47 +86,3 @@ class Z1TeleopEnv(Z1BaseEnv):
             if hasattr(self, "_viewer") and self._viewer is not None:
                 self._viewer.close()
                 self._viewer = None
-
-    def _set_plant_pose_in_front_of_arm(self, x_offset=0.5, y_offset=0.0, z_offset=0.1):
-        """Set the plant (pillar and branches) to a fixed pose in front of the arm."""
-        # Set the pillar position.
-        pillar_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "pillar")
-        self.model.body_pos[pillar_body_id] = np.array([x_offset, y_offset, z_offset])
-
-        # Set the weld points for the branches.
-        branch1_weld_point_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "branch1_weld_point")
-        branch2_weld_point_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "branch2_weld_point")
-        branch3_weld_point_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "branch3_weld_point")
-
-        pos_branch_1 = np.array([x_offset, 0.025, z_offset + 0.15])
-        pos_branch_2 = np.array([x_offset, -0.025, z_offset + 0.2])
-        pos_branch_3 = np.array([x_offset, 0.025, z_offset + 0.25])
-
-        self.model.body_pos[branch1_weld_point_id] = pos_branch_1
-        self.model.body_pos[branch2_weld_point_id] = pos_branch_2
-        self.model.body_pos[branch3_weld_point_id] = pos_branch_3
-
-        joint_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_JOINT, i) for i in range(self.model.njnt)]
-
-        # Set the position of branch 1.
-        joint_of_branch1_id = joint_names.index("joint_of_branch1")
-        branch1_qpos_adr = self.model.jnt_qposadr[joint_of_branch1_id]
-        self.data.qpos[branch1_qpos_adr : branch1_qpos_adr + 3] = pos_branch_1 * 10.2
-        self.data.qpos[branch1_qpos_adr + 3 : branch1_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
-
-        # Set the position of branch 2.
-        joint_of_branch2_id = joint_names.index("joint_of_branch2")
-        branch2_qpos_adr = self.model.jnt_qposadr[joint_of_branch2_id]
-        self.data.qpos[branch2_qpos_adr : branch2_qpos_adr + 3] = pos_branch_2 * 10.2
-        self.data.qpos[branch2_qpos_adr + 3 : branch2_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
-
-        # Set the position of branch 3.
-        joint_of_branch3_id = joint_names.index("joint_of_branch3")
-        branch3_qpos_adr = self.model.jnt_qposadr[joint_of_branch3_id]
-        self.data.qpos[branch3_qpos_adr : branch3_qpos_adr + 3] = pos_branch_3 * 10.2
-        self.data.qpos[branch3_qpos_adr + 3 : branch3_qpos_adr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
-
-        # Set the branch joint positions (assuming free joints).
-        detach_branches.reattach_all(self.data, self._branch_geoms, self._welds)
-
-        mujoco.mj_step(self.model, self.data, nstep=800)

@@ -15,6 +15,8 @@ from diffuse_tomatoes.envs import detach_branches
 
 from ..geometry.pose3 import Pose3
 
+np.random.seed(1)
+
 
 class Z1BaseEnv(gym.Env):
     """A class that provides a base MuJoCo environment."""
@@ -259,7 +261,7 @@ class Z1BaseEnv(gym.Env):
 
     def _set_pillar_and_branches_target_poses(
         self,
-        episode_id: int,
+        z1_base_tform_gripping_pose: Pose3,
         total_number_of_branches_to_use: tuple[int, int] = (2, 6),
         gripping_x_offset_m: float = 0.05,
         gripping_y_offset_m: float = -0.07,
@@ -271,7 +273,7 @@ class Z1BaseEnv(gym.Env):
         probability_of_branch_looking_to_right_of_pillar: float = 0.5,
         branch_free_joint_initial_distance_m: float = 0.12,
     ):
-        """Set the pillar and branches target poses for the given episode id."""
+        """Set the pillar and branches target poses for the given gripping pose."""
 
         def set_z1_base_tform_geom_pose(geom_name: str, z1_base_tform_geom_pose: Pose3):
             geom_id = self.model.body(geom_name).id
@@ -286,28 +288,6 @@ class Z1BaseEnv(gym.Env):
             self.data.qpos[joint_qpos_adr + 3 : joint_qpos_adr + 7] = z1_base_tform_free_joint_pose.rot.to_array(
                 scalar_last=False
             )
-
-        # If it is an episode without a gripping pose, do not attach any branches and just return (as this should be skipped anyhow).
-        if episode_id not in self._episode_id_to_target_poses_for_peduncle:
-            return
-
-        z1_base_tform_gripping_pose_numpy = self._episode_id_to_target_poses_for_peduncle[episode_id]
-        if z1_base_tform_gripping_pose_numpy is None:
-            raise RuntimeError(f"Could not find gripping pose for episode {episode_id}!")
-
-        # Normalize the quaternion.
-        z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
-            z1_base_tform_gripping_pose_numpy[3:7], scalar_first=True
-        ).as_quat(scalar_first=False)
-        z1_base_tform_gripping_pose = Pose3(
-            x=z1_base_tform_gripping_pose_numpy[0],
-            y=z1_base_tform_gripping_pose_numpy[1],
-            z=z1_base_tform_gripping_pose_numpy[2],
-            rx=z1_base_tform_gripping_pose_rotation[0],
-            ry=z1_base_tform_gripping_pose_rotation[1],
-            rz=z1_base_tform_gripping_pose_rotation[2],
-            w=z1_base_tform_gripping_pose_rotation[3],
-        )
 
         # Calculate the z1_base tform to-be-gripped branch weld point transform.
         z1_base_tform_target_weld_point = z1_base_tform_gripping_pose * Pose3(
@@ -381,11 +361,7 @@ class Z1BaseEnv(gym.Env):
 
         self.reattach_all_welds()
 
-        # Wait until the welds have moved to their attachment points and move the arm to the starting pose of the new episode.
-        reset_action = self._action_data[self._episode_id][0][0].copy()
-        reset_action[-2] -= np.pi / 2.0
-        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
-        self.data.ctrl[:] = reset_action
+    def _run_simulation_for_some_time(self):
+        """Run the simulation for some time, such that e.g. the welds can move to their attachment points and e.g. the arm can move to the starting pose of the new episode."""
         mujoco.mj_step(self.model, self.data, nstep=800)
-
         self.data.time = 0.0
