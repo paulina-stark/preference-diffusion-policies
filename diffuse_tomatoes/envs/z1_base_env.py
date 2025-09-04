@@ -1,6 +1,7 @@
 """A module that provides a base MuJoCo environment."""
 
 import os
+import sys
 from typing import Callable
 
 import gymnasium as gym
@@ -217,6 +218,7 @@ class Z1BaseEnv(gym.Env):
         Calling close on an already closed environment has no effect and won't raise an error.
         """
         super().close()
+        sys.exit(0)
 
     def reattach_all_welds(self):
         """Reattach all welds in the model."""

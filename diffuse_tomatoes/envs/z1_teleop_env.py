@@ -16,6 +16,8 @@ class Z1TeleopEnv(Z1BaseEnv):
         """Construct the MuJoCo environment."""
         super().__init__(nstep=nstep, render_mode=render_mode, key_callback=self._key_callback)
         self._recording = False
+        self._exit_requested = False
+        self._reset_request_reported = False
 
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
@@ -27,8 +29,6 @@ class Z1TeleopEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
-        while not self._recording:
-            sleep(0.1)
         obs, info = super().reset(seed=seed, options=options)
         x = float(np.random.uniform(low=0.35, high=0.65))
         y = float(np.random.uniform(low=-0.3, high=0.3))
@@ -50,7 +50,9 @@ class Z1TeleopEnv(Z1BaseEnv):
             A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
         """
         obs, reward, terminated, truncated, info = super().step(action)
-        terminated = not self._recording
+        if not self._reset_request_reported:
+            terminated = not self._recording
+            self._reset_request_reported = True
         return obs, reward, terminated, truncated, info
 
     def render(self, mode: str = "human", debug: bool = False) -> np.ndarray | None:
@@ -63,6 +65,8 @@ class Z1TeleopEnv(Z1BaseEnv):
         Returns:
             A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
         """
+        if self._exit_requested:
+            self.close()
         super().render(mode, debug)
 
     def close(self):
@@ -79,10 +83,10 @@ class Z1TeleopEnv(Z1BaseEnv):
         # SPACE toggles recording.
         if keycode == glfw.KEY_SPACE:
             self._recording = not self._recording
-            print(f"Recording toggled: {self._recording}")
+            self._reset_request_reported = False
+            print(f"Recording toggled, new value is: {self._recording}")
 
+        # ESC exits the program.
         elif keycode == glfw.KEY_ESCAPE:
+            self._exit_requested = True
             print("Exiting viewer.")
-            if hasattr(self, "_viewer") and self._viewer is not None:
-                self._viewer.close()
-                self._viewer = None
