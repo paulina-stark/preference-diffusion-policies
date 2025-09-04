@@ -44,6 +44,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
+        self._episode_id += 1
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
