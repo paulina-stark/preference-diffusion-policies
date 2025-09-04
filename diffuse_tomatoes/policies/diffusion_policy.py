@@ -11,7 +11,7 @@ from diffusion_policy.real_world.real_inference_util import get_real_obs_dict
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 
 from diffuse_tomatoes.policies.trajectory_stitcher import TrajectoryStitcher
-
+from diffuse_tomatoes.policies.interpolator import LinearInterpolator
 
 class DiffusionPolicy(torch.nn.Module):
     """A Diffusion Policy Module."""
@@ -56,7 +56,7 @@ class DiffusionPolicy(torch.nn.Module):
 
         self._trajectory_stitcher = TrajectoryStitcher(stitching_offset=stitching_offset)
         self._last_action = torch.zeros((cfg.task.action_horizon, self._policy.action_dim), dtype=torch.float32)
-        self._num_steps_to_roll_out = num_steps_to_roll_out * self._down_sample_steps
+        self._num_steps_to_roll_out = num_steps_to_roll_out
         self._num_steps_rolled_out = 0
 
     def to(self, device: torch.device) -> 'DiffusionPolicy':
@@ -86,9 +86,9 @@ class DiffusionPolicy(torch.nn.Module):
             # Not enough observations to make a prediction
             return np.zeros(self._policy.action_dim, dtype=np.float32)
 
-        if self._num_steps_rolled_out < self._num_steps_to_roll_out:
+        if self._num_steps_rolled_out // self._down_sample_steps < self._num_steps_to_roll_out:
             # If we have not rolled out enough steps, use the last action
-            action = self._last_action[self._num_steps_rolled_out // self._down_sample_steps]
+            action = LinearInterpolator(self._last_action, self._down_sample_steps).interpolate(self._num_steps_rolled_out)
             self._num_steps_rolled_out += 1
             return action.detach().cpu().numpy()
 
