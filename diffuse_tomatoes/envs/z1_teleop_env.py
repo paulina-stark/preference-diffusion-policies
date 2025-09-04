@@ -16,7 +16,6 @@ class Z1TeleopEnv(Z1BaseEnv):
         """Construct the MuJoCo environment."""
         super().__init__(nstep=nstep, render_mode=render_mode, key_callback=self._key_callback)
         self._recording = False
-        self._exit_requested = False
         self._reset_request_reported = False
 
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
@@ -65,8 +64,6 @@ class Z1TeleopEnv(Z1BaseEnv):
         Returns:
             A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
         """
-        if self._exit_requested:
-            self.close()
         super().render(mode, debug)
 
     def close(self):
@@ -79,14 +76,9 @@ class Z1TeleopEnv(Z1BaseEnv):
     def _get_obs(self):
         return super()._get_obs()
 
-    def _key_callback(self, keycode):
+    def _key_callback(self, keycode: int) -> None:
         # SPACE toggles recording.
         if keycode == glfw.KEY_SPACE:
             self._recording = not self._recording
             self._reset_request_reported = False
             print(f"Recording toggled, new value is: {self._recording}")
-
-        # ESC exits the program.
-        elif keycode == glfw.KEY_ESCAPE:
-            self._exit_requested = True
-            print("Exiting viewer.")

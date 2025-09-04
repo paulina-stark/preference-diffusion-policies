@@ -4,6 +4,7 @@ import os
 import sys
 from typing import Callable
 
+import glfw
 import gymnasium as gym
 import mujoco
 import mujoco.viewer
@@ -39,7 +40,7 @@ class Z1BaseEnv(gym.Env):
         self.data = mujoco.MjData(self.model)
 
         self._nstep = nstep
-        self._key_callback = key_callback if key_callback is not None else lambda *a, **k: None
+        self._key_callback_function = key_callback if key_callback is not None else lambda *a, **k: None
 
         self._pillar_geom_name = "pillar"
         self._gripper_joint_name = "jointGripper"
@@ -138,6 +139,8 @@ class Z1BaseEnv(gym.Env):
             {},
         )
 
+        self._exit_requested = False
+
     def set_nstep(self, nstep: int) -> None:
         """Set the number of simulation substeps.
 
@@ -198,10 +201,16 @@ class Z1BaseEnv(gym.Env):
         Returns:
             A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
         """
+        if self._exit_requested:
+            self.close()
         if debug:
             if not hasattr(self, "_viewer") or self._viewer is None:
                 self._viewer = mujoco.viewer.launch_passive(
-                    self.model, self.data, show_left_ui=True, show_right_ui=False, key_callback=self._key_callback
+                    self.model,
+                    self.data,
+                    show_left_ui=True,
+                    show_right_ui=False,
+                    key_callback=self._key_callback_with_exit_impl,
                 )
                 self._viewer.cam.distance = 1.0
                 self._viewer.cam.azimuth = 40
@@ -367,3 +376,13 @@ class Z1BaseEnv(gym.Env):
         """Run the simulation for some time, such that e.g. the welds can move to their attachment points and e.g. the arm can move to the starting pose of the new episode."""
         mujoco.mj_step(self.model, self.data, nstep=800)
         self.data.time = 0.0
+
+    def _key_callback_with_exit_impl(self, keycode: int) -> None:
+        """Call this on key presses.
+
+        Press ESC to exit the program. Also execute the key callback function passed to the constructor.
+        """
+        if keycode == glfw.KEY_ESCAPE:
+            self._exit_requested = True
+            print("Exiting viewer.")
+        self._key_callback_function(keycode)
