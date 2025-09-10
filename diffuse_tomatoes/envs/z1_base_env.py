@@ -60,6 +60,7 @@ class Z1BaseEnv(gym.Env):
             "branch4_geom",
             "branch5_geom",
             "branch6_geom",
+            "branch1_lower_geom",
         ]
         self._branch_joint_names = [
             "joint_of_branch1",
@@ -340,13 +341,16 @@ class Z1BaseEnv(gym.Env):
                 Pose3(x=float(x), y=float(y), z=float(z), rx=float(rx), ry=float(ry), rz=float(rz), degrees=True)
             )
 
-        # Color the target branch (which is always the first one) in red and all others in green.
-        for i, peduncle_name in enumerate(self._branch_geom_names):
-            geom_id = self.model.geom(peduncle_name).id
-            if i == 0:
-                self.model.geom_rgba[geom_id, :] = [1, 0, 0, 1]
+        # Color the target branch (which is always the first one) in red and green and all others in green.
+        for geom_name in self._branch_geom_names:
+            geom_id = self.model.geom(geom_name).id
+            if geom_name.startswith("branch1_geom"):
+                self.model.geom_rgba[geom_id, :] = [1, 0.2, 0.1, 1]   # red
             else:
-                self.model.geom_rgba[geom_id, :] = [0, 1, 0, 1]
+                self.model.geom_rgba[geom_id, :] = [0.2, 0.9, 0.1, 1]   # all other branches green
+
+        # Set the length proportions of branch1's upper (red) and lower (green) parts.
+        self._set_branch1_proportions(red_proportion=self._sample_red_proportion())
 
         set_z1_base_tform_geom_pose(self._pillar_geom_name, z1_base_tform_pillar)
         set_z1_base_tform_geom_pose(self._weld_point_geom_names[0], z1_base_tform_target_weld_point)
@@ -371,6 +375,27 @@ class Z1BaseEnv(gym.Env):
             )
 
         self.reattach_all_welds()
+
+    def _set_branch1_proportions(self, red_proportion: float):
+        """Set the length proportions of branch1's upper (red) and lower (green) parts."""
+        red_proportion = np.clip(red_proportion, 0.0, 1.0)
+        upper_length = 0.08 * red_proportion # total branch length is 0.08m
+        upper_geom_id = self.model.geom("branch1_geom").id
+        lower_geom_id = self.model.geom("branch1_lower_geom").id
+
+        # Update upper
+        self.model.geom_size[upper_geom_id, 1] = upper_length
+        self.model.geom_pos[upper_geom_id, 1] = upper_length
+
+        # Update lower
+        self.model.geom_size[lower_geom_id, 1] = 0.08 - upper_length
+        self.model.geom_pos[lower_geom_id, 1] = upper_length * 2 + (0.08 - upper_length)
+
+    def _sample_red_proportion(self) -> float:
+        """Sample a random red proportion for branch1 between 0.0 and 1.0, with a bias towards 1.0 (completely red)."""
+        if np.random.rand() < 0.15:  # 15% chance of being exactly 1.0
+            return 1.0
+        return float(np.random.beta(4, 1))
 
     def _run_simulation_for_some_time(self):
         """Run the simulation for some time, such that e.g. the welds can move to their attachment points and e.g. the arm can move to the starting pose of the new episode."""
