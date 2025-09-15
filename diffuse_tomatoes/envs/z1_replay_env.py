@@ -44,7 +44,6 @@ class Z1ReplayEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
-        self._episode_id += 1
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
@@ -108,6 +107,9 @@ class Z1ReplayEnv(Z1BaseEnv):
             new_rolling_friction = 10
         self.model.geom_friction[
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, self._branch_geom_names[0])
+        ] = [new_sliding_friction, new_torsional_friction, new_rolling_friction]
+        self.model.geom_friction[
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, self._branch_geom_names[-1])
         ] = [new_sliding_friction, new_torsional_friction, new_rolling_friction]
 
         # Disable contacts between the hook and the branch when putting the branch in the box.

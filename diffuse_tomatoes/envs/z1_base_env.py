@@ -345,9 +345,9 @@ class Z1BaseEnv(gym.Env):
         for geom_name in self._branch_geom_names:
             geom_id = self.model.geom(geom_name).id
             if geom_name.startswith("branch1_geom"):
-                self.model.geom_rgba[geom_id, :] = [1, 0.2, 0.1, 1]   # red
+                self.model.geom_rgba[geom_id, :] = [1, 0.2, 0.1, 1]  # red
             else:
-                self.model.geom_rgba[geom_id, :] = [0.2, 0.9, 0.1, 1]   # all other branches green
+                self.model.geom_rgba[geom_id, :] = [0.2, 0.9, 0.1, 1]  # all other branches green
 
         # Set the length proportions of branch1's upper (red) and lower (green) parts.
         self._set_branch1_proportions(red_proportion=self._sample_red_proportion())
@@ -379,7 +379,7 @@ class Z1BaseEnv(gym.Env):
     def _set_branch1_proportions(self, red_proportion: float):
         """Set the length proportions of branch1's upper (red) and lower (green) parts."""
         red_proportion = np.clip(red_proportion, 0.0, 1.0)
-        upper_length = 0.08 * red_proportion # total branch length is 0.08m
+        upper_length = 0.08 * red_proportion  # total branch length is 0.08m
         upper_geom_id = self.model.geom("branch1_geom").id
         lower_geom_id = self.model.geom("branch1_lower_geom").id
 

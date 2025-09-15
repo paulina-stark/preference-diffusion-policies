@@ -68,20 +68,10 @@
       <joint class="branch" name="joint_of_branch1"/>
 
       <!-- upper part of branch1 -->
-      <geom name="branch1_geom"
-            type="cylinder"
-            size="0.008 0.06"
-            quat="0 0 0.7071 0.7071"
-            pos="0 0.06 0"    
-            rgba="1 0 0 1"/> 
+      <geom name="branch1_geom" class="branch" rgba="1 0 0 1"/>
 
       <!-- lower part of branch1 -->
-      <geom name="branch1_lower_geom"
-            type="cylinder"
-            size="0.008 0.02"
-            quat="0 0 0.7071 0.7071"
-            pos="0 0.14 0"  
-            rgba="0 1 0 1"/>
+      <geom name="branch1_lower_geom" class="branch" rgba="1 0 0 1"/>
     </body>
 
     <!-- "branch2" -->

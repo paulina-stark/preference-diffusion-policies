@@ -9,16 +9,13 @@ def detach_on_force(model, data, branch_geoms, welds, gripper_geom_ids, threshol
         contact = data.contact[i]
 
         for branch_name, branch_geom_id in branch_geoms.items():
-            if branch_name == "branch1_lower":
-                continue
-
-            weld_id = welds[branch_name]
+            weld_id = welds[branch_name.replace("_lower", "")]
 
             if weld_id == -1 or branch_geom_id == -1:
                 continue  # Skip if geom or weld not found
-            
-            contact_1_name = model.geom(contact.geom1).name
-            contact_2_name = model.geom(contact.geom2).name
+
+            contact_1_name = model.geom(contact.geom1).name.replace("_lower", "")
+            contact_2_name = model.geom(contact.geom2).name.replace("_lower", "")
             if contact_1_name in necessary_contacts:
                 relevant_contacts.add(contact_1_name)
             if contact_2_name in necessary_contacts:
@@ -35,12 +32,10 @@ def detach_on_force(model, data, branch_geoms, welds, gripper_geom_ids, threshol
                 if normal_force > threshold and necessary_contacts == relevant_contacts:
                     data.eq_active[weld_id] = 0
 
+
 def reattach_all(data, branch_geoms, welds):
     for branch_name, branch_geom_id in branch_geoms.items():
-        if branch_name == "branch1_lower":
-            continue
-
-        weld_id = welds[branch_name]
+        weld_id = welds[branch_name.replace("_lower", "")]
 
         if weld_id == -1 or branch_geom_id == -1:
             continue  # Skip if geom or weld not found
