@@ -56,6 +56,7 @@ class DiffusionPolicy(torch.nn.Module):
 
         self._trajectory_stitcher = TrajectoryStitcher(stitching_offset=stitching_offset)
         self._last_action = torch.zeros((cfg.task.action_horizon, self._policy.action_dim), dtype=torch.float32)
+        self._last_action[..., -1] = 0.05
         self._num_steps_to_roll_out = num_steps_to_roll_out
         self._num_steps_rolled_out = 0
 
@@ -84,7 +85,9 @@ class DiffusionPolicy(torch.nn.Module):
         self._observation_buffer.append({k: v[np.newaxis, ...].copy() for k, v in observations.items()})
         if len(self._observation_buffer) < (self._obs_horizon - 1) * self._down_sample_steps + 1:
             # Not enough observations to make a prediction
-            return np.zeros(self._policy.action_dim, dtype=np.float32)
+            action = np.zeros(self._policy.action_dim, dtype=np.float32)
+            action[..., -1] = 0.05
+            return action
 
         if self._num_steps_rolled_out // self._down_sample_steps < self._num_steps_to_roll_out:
             # If we have not rolled out enough steps, use the last action
@@ -120,3 +123,4 @@ class DiffusionPolicy(torch.nn.Module):
         self._observation_buffer.clear()
         self._num_steps_rolled_out = 0
         self._last_action = torch.zeros_like(self._last_action, device=self._last_action.device, dtype=torch.float32)
+        self._last_action[..., -1] = 0.05
