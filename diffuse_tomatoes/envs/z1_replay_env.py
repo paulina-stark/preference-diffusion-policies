@@ -73,6 +73,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
         self.data.ctrl[:] = reset_action
         self._run_simulation_for_some_time()
+        obs = self._get_obs()
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:

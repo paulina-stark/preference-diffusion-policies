@@ -37,6 +37,7 @@ class Z1TeleopEnv(Z1BaseEnv):
         rz = float(np.random.uniform(low=-20, high=20))
         self._set_pillar_and_branches_target_poses(Pose3(x=x, y=y, z=z, rx=90.0 + rx, ry=ry, rz=rz, degrees=True))
         self._run_simulation_for_some_time()
+        obs = self._get_obs()
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
