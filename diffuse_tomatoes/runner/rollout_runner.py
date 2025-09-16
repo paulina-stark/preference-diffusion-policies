@@ -152,9 +152,9 @@ def rollout_runner(
     except KeyboardInterrupt:
         print("Shutting down.")
     finally:
-        env.close()
         if record:
             print("Saving recorded rollouts...")
             os.makedirs(Path(output_path).parent, exist_ok=True)
             with zarr.ZipStore(output_path, mode="w") as zip_store:
                 replay_buffer.save_to_store(store=zip_store, compressors=compressors)
+        env.close()
