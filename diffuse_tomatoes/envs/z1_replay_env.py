@@ -29,7 +29,7 @@ class Z1ReplayEnv(Z1BaseEnv):
             self._action_data, "gripper_stator_box2"
         )
 
-        self._episode_id = 0
+        self._episode_id = -1
         self._letting_go_counter = 0
 
         self._harvesting_success_episode_ids = []
@@ -44,6 +44,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
+        self._episode_id += 1
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
@@ -143,7 +144,6 @@ class Z1ReplayEnv(Z1BaseEnv):
             obs = self._get_obs()
             terminated = True
             truncated = False
-            self._episode_id += 1
             return obs, 0.0, terminated, truncated, {}
         else:
             obs, reward, terminated, truncated, info = super().step(action)
