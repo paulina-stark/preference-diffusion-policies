@@ -17,17 +17,34 @@ numcodecs.register_codec(Jpegxl)
 class Z1ReplayEnv(Z1BaseEnv):
     """A class that provides a MuJoCo environment for replaying recorded trajectories."""
 
-    def __init__(self, zarr_file_path: str, nstep: int = 1, render_mode: str | None = None):
-        """Initialize the replay environment with a trajectory file."""
+    def __init__(self, zarr_file_path: str, nstep: int = 1, render_mode: str | None = None, timestamp_speedup_factor: float = 1.0, normalize_timestamps: bool = True):
+        """Initialize the replay environment with a trajectory file.
+
+        Args:
+            zarr_file_path: The path to the zarr file containing the recorded trajectories.
+            nstep: The number of simulation steps to take per call to step().
+            render_mode: The render mode to use for the environment.
+            timestamp_speedup_factor: A factor to speed up (>1) or slow down (<1) the playback of the recorded trajectories.
+            normalize_timestamps: If True, the timestamps are normalized to start at 0 for each episode.
+        """
         super().__init__(nstep=nstep, render_mode=render_mode)
 
-        self._action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
+        raw_action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
         )
 
         self._episode_id_to_target_poses_for_peduncle = self._calculate_target_poses_for_branches(
-            self._action_data, "gripper_stator_box2"
+            raw_action_data, "gripper_stator_box2"
         )
+
+        self._action_data: dict[int, tuple[np.ndarray, np.ndarray, bool]] = self._dont_double_open_hook(raw_action_data)
+        self._action_data = self._move_eef_down_slightly_when_closing_hook(self._action_data)
+
+        self._action_data = {
+            id: (data[0], data[1] / timestamp_speedup_factor, data[2]) for id, data in self._action_data.items()
+        }
+        if normalize_timestamps:
+            self._action_data = {id: (data[0], data[1] - data[1][0], data[2]) for id, data in self._action_data.items()}
 
         self._episode_id = -1
         self._letting_go_counter = 0
@@ -45,6 +62,7 @@ class Z1ReplayEnv(Z1BaseEnv):
             A tuple of initial observations and an info dictionary.
         """
         self._episode_id += 1
+        print("Starting episode", self._episode_id)
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
@@ -140,16 +158,10 @@ class Z1ReplayEnv(Z1BaseEnv):
                 )
                 print("Not successfully harvested in episodes:", not_successful)
 
-        if len(action) == 0:
-            obs = self._get_obs()
+        obs, reward, terminated, truncated, info = super().step(action)
+        if "action" not in obs:
             terminated = True
-            truncated = False
-            return obs, 0.0, terminated, truncated, {}
-        else:
-            obs, reward, terminated, truncated, info = super().step(action)
-            terminated = False
-            truncated = False
-            return obs, reward, terminated, truncated, info
+        return obs, reward, terminated, truncated, info
 
     def close(self):
         """Close the simulation and clean up the environment.
@@ -158,10 +170,36 @@ class Z1ReplayEnv(Z1BaseEnv):
         """
         super().close()
 
+    @staticmethod
+    def _find_nearest(array: np.ndarray, value: float) -> int:
+        index = int(np.searchsorted(array, value, side="left"))
+        if index > 0 and (index == len(array) or abs(value - array[index - 1]) < abs(value - array[index])):
+            index -= 1
+        return index
+
+    @staticmethod
+    def _get_current_action(
+        action_data: np.ndarray, timestamps: np.ndarray, current_timestamp: float
+    ) -> np.ndarray:
+        index = Z1ReplayEnv._find_nearest(timestamps, current_timestamp)
+        return action_data[index].copy()
+
     def _get_obs(self):
         """Get the current observation from the environment."""
         obs = super()._get_obs()
-        obs["timestamp"] = np.array((self.data.time,), dtype=np.float32)
+        current_timestamp = self.data.time
+
+        joint_angle_data, timestamps, episode_contains_gripping_motion = self._action_data[self._episode_id]
+
+        if current_timestamp > timestamps[-1] or not episode_contains_gripping_motion:
+            print("Just finished episode", self._episode_id)
+            return obs
+
+        action = self._get_current_action(joint_angle_data, timestamps, current_timestamp)
+        action[-2] -= np.pi / 2.0
+        action[-1] = 0.05 if action[-1] < 0.01 else 0.0
+        obs["action"] = action
+
         return obs
 
     def _load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
@@ -175,7 +213,6 @@ class Z1ReplayEnv(Z1BaseEnv):
         Args:
             zarr_file_path: The zarr datastore file path.
             trajectory_action_path: The pathon within the zarr datastore to the trajectory action data.
-            trajectory_state_path: The pathon within the zarr datastore to the trajectory state data.
             trajectory_timestamp_path: The pathon within the zarr datastore to the timestamp data.
 
         Returns:
@@ -266,3 +303,58 @@ class Z1ReplayEnv(Z1BaseEnv):
         )
 
         return episode_to_goal_states_in_robot_base_frame
+
+    def _dont_double_open_hook(
+        self,
+        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray]],
+    ) -> dict[int, tuple[np.ndarray, np.ndarray, bool]]:
+        """Don't open the hook again once it has gripped.
+
+        Args:
+            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
+
+        Returns:
+            A mapping from episode ids to the Z1 trajectory data recording, but altered in the above stated way.
+        """
+        ret_dict: dict[int, tuple[np.ndarray, np.ndarray, bool]] = {}
+        for k, v in arm_movement_data.items():
+            angles, timestamps = v
+            diff_arr = np.diff(angles[:, -1])
+            change_indices = np.where(diff_arr != 0)[0] + 1
+            episode_contains_gripping_motion = change_indices.size != 0
+            if episode_contains_gripping_motion:
+                angles[change_indices[0] : change_indices[-1], -1] = angles[:, -1].max()
+            else:
+                print(
+                    f"WARNING: for episode {k}, the hook was neither opened nor closed! This episode should be skipped in processing."
+                )
+            ret_dict[k] = angles, timestamps, episode_contains_gripping_motion
+        return ret_dict
+
+    def _move_eef_down_slightly_when_closing_hook(
+        self,
+        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray, bool]],
+    ) -> dict[int, tuple[np.ndarray, np.ndarray, bool]]:
+        """Move the arm down slightly when closing the gripper and up when opening it.
+
+        Args:
+            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
+
+        Returns:
+            A mapping from episode ids to the Z1 trajectory data recording, but altered in the above stated way.
+        """
+        joint_id_to_move = 3
+        angle_to_move_by_rad = np.radians(20)
+        step_blur_kernel_size = 2
+
+        ret_dict = {}
+        for k, v in arm_movement_data.items():
+            angles, timestamps, episode_contains_gripping_motion = v
+            mask = angles[:, -1] != 0
+            angle_adaptation = np.zeros_like(angles[:, joint_id_to_move])
+            angle_adaptation[mask] += angle_to_move_by_rad
+            kernel = np.ones(step_blur_kernel_size) / step_blur_kernel_size
+            angle_adaptation_blurred = np.convolve(angle_adaptation, kernel, mode="same")
+            angles[:, joint_id_to_move] += angle_adaptation_blurred
+            ret_dict[k] = angles, timestamps, episode_contains_gripping_motion
+        return ret_dict
