@@ -36,7 +36,7 @@ class DiffusionPolicy(torch.nn.Module):
         cls = getattr(import_module(policy_module), policy_class)
         workspace = cls(cfg, output_dir=output_dir)
         workspace: BaseWorkspace
-        workspace.load_payload(payload, exclude_keys=None, include_keys=None)
+        workspace.load_payload(payload, exclude_keys=["optimizer"], include_keys=None)
 
         # get policy from workspace
         self._policy = workspace.model
@@ -59,6 +59,8 @@ class DiffusionPolicy(torch.nn.Module):
         self._last_action[..., -1] = 0.05
         self._num_steps_to_roll_out = num_steps_to_roll_out
         self._num_steps_rolled_out = 0
+
+        self._action_pose_representation = cfg.task.dataset.pose_repr.action_pose_repr
 
     def to(self, device: torch.device) -> 'DiffusionPolicy':
         """Moves the policy to the specified device.
@@ -110,6 +112,12 @@ class DiffusionPolicy(torch.nn.Module):
         )
         with torch.no_grad():
             result = self._policy.predict_action(obs_dict)
+            action = result["action"].detach().cpu()[0]
+
+            if self._action_pose_representation == "relative":
+                action += observations["state.robot0_joints_pos"]
+            elif self._action_pose_representation == "relative_head":
+                action[..., :-1] += observations["state.robot0_joints_pos"][:-1]
             # Store the action for the next step
             self._last_action = self._trajectory_stitcher.stitch(self._last_action, result['action'][0], self._num_steps_rolled_out // self._down_sample_steps)
 
