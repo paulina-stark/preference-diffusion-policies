@@ -15,6 +15,17 @@ class TrajectoryStitcher:
         """
         self._stitching_offset = stitching_offset
 
+        self._weighting = 0.5 * (1 + torch.cos(torch.linspace(0, math.pi, stitching_offset)))
+        self._device = None
+        self._dtype = None
+
+    def _ensure_weighting_on_device(self, device: torch.device, dtype: torch.dtype):
+        """Ensure weighting tensor is on the correct device and dtype."""
+        if self._device != device or self._dtype != dtype:
+            self._weighting = self._weighting.to(device=device, dtype=dtype)
+            self._device = device
+            self._dtype = dtype
+
     def stitch(self, old_trajectory: torch.Tensor, new_trajectory: torch.Tensor, current_idx_in_old_trajectory: int) -> torch.Tensor:
         """Interpolate between the two trajectories between stitching offset using cosine weighting.
 
@@ -26,18 +37,35 @@ class TrajectoryStitcher:
         Returns:
             The stitched trajectory.
         """
-        if len(old_trajectory) - current_idx_in_old_trajectory <= 0:
+        if self._stitching_offset <= 0:
             return new_trajectory
-        if len(old_trajectory) - current_idx_in_old_trajectory < self._stitching_offset:
-            actual_stitching_offset = len(old_trajectory) - current_idx_in_old_trajectory
-        else:
-            actual_stitching_offset = self._stitching_offset
 
-        weighting = 0.5 * (1 + torch.cos(torch.linspace(0, math.pi, self._stitching_offset)))
-        weighting = weighting.to(new_trajectory.device, dtype=new_trajectory.dtype)
-        stitched_trajectory = torch.zeros_like(new_trajectory, device=new_trajectory.device, dtype=new_trajectory.dtype)
-        stitched_trajectory[:actual_stitching_offset] = weighting[-actual_stitching_offset:, None] * old_trajectory[current_idx_in_old_trajectory:current_idx_in_old_trajectory+actual_stitching_offset].clone() + (1 - weighting[:actual_stitching_offset, None]) * new_trajectory[:actual_stitching_offset].clone()
-        stitched_trajectory[actual_stitching_offset:] = new_trajectory[actual_stitching_offset:].clone()
+        remaining_length = len(old_trajectory) - current_idx_in_old_trajectory
+
+        if remaining_length <= 0:
+            return new_trajectory
+
+        actual_stitching_offset = min(remaining_length, self._stitching_offset)
+
+        self._ensure_weighting_on_device(device=new_trajectory.device, dtype=new_trajectory.dtype)
+
+        if actual_stitching_offset < self._stitching_offset:
+            weighting = self._weighting[-actual_stitching_offset:]
+        else:
+            weighting = self._weighting
+
+        weights = weighting[:, None]
+
+        old_slice = old_trajectory[
+            current_idx_in_old_trajectory:current_idx_in_old_trajectory + actual_stitching_offset
+        ]
+        new_slice = new_trajectory[:actual_stitching_offset]
+
+        stitched_trajectory = new_trajectory.clone()
+
+        stitched_trajectory[:actual_stitching_offset] = (
+           weights * old_slice + (1 - weights) * new_slice
+        )
 
         return stitched_trajectory
 

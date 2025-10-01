@@ -45,6 +45,10 @@ class LinearInterpolator:
         """
         self._trajectory = trajectory
         self._action_skip = action_skip
+        self._num_waypoints = trajectory.shape[0]
+        self._total_length = self._num_waypoints * action_skip
+
+        self._inverse_action_skip = 1.0 / action_skip
 
     def __len__(self):
         """Returns the length of the interpolator.
@@ -52,7 +56,7 @@ class LinearInterpolator:
         Returns:
             The length of the interpolator.
         """
-        return self._trajectory.shape[0] * self._action_skip
+        return self._total_length
 
     def interpolate(self, index: int) -> torch.Tensor:
         """Function that interpolates trajectory at index.
@@ -65,9 +69,10 @@ class LinearInterpolator:
         """
         real_index = index // self._action_skip
         intermediate_index = index % self._action_skip
-        alpha = intermediate_index / self._action_skip
 
-        if real_index >= (len(self) // self._action_skip) - 1:
+        if real_index >= self._num_waypoints - 1:
             return self._trajectory[-1]
+
+        alpha = intermediate_index * self._inv_action_skip
 
         return (1 - alpha) * self._trajectory[real_index] + alpha * self._trajectory[real_index + 1]

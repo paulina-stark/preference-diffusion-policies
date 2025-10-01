@@ -1,4 +1,5 @@
 """Run a diffusion policy in inference mode."""
+
 import pathlib
 from collections import deque
 from importlib import import_module
@@ -10,13 +11,21 @@ from diffusion_policy.common.pytorch_util import dict_apply
 from diffusion_policy.real_world.real_inference_util import get_real_obs_dict
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 
-from diffuse_tomatoes.policies.trajectory_stitcher import TrajectoryStitcher
 from diffuse_tomatoes.policies.interpolator import LinearInterpolator
+from diffuse_tomatoes.policies.trajectory_stitcher import TrajectoryStitcher
+
 
 class DiffusionPolicy(torch.nn.Module):
     """A Diffusion Policy Module."""
 
-    def __init__(self, checkpoint: str, num_steps_to_roll_out: int, output_dir: str = 'output', stitching_offset: int = 6):
+    def __init__(
+        self,
+        checkpoint: str,
+        num_steps_to_roll_out: int,
+        output_dir: str = "output",
+        stitching_offset: int = 6,
+        default_gripper_value: float = 0.05,
+    ):
         """Initialize the DiffusionPolicy with a checkpoint and output directory.
 
         Args:
@@ -27,12 +36,14 @@ class DiffusionPolicy(torch.nn.Module):
         """
         super().__init__()
 
+        self._default_gripper_value = default_gripper_value
+
         pathlib.Path(output_dir).mkdir(parents=True, exist_ok=True)
 
         # load checkpoint
-        payload = torch.load(open(checkpoint, 'rb'), pickle_module=dill)
-        cfg = payload['cfg']
-        policy_module, policy_class = cfg._target_.rsplit('.', 1)
+        payload = torch.load(open(checkpoint, "rb"), pickle_module=dill)
+        cfg = payload["cfg"]
+        policy_module, policy_class = cfg._target_.rsplit(".", 1)
         cls = getattr(import_module(policy_module), policy_class)
         workspace = cls(cfg, output_dir=output_dir)
         workspace: BaseWorkspace
@@ -46,23 +57,38 @@ class DiffusionPolicy(torch.nn.Module):
         self._policy.eval()
 
         self._shape_meta = cfg.task.shape_meta
-
         self._obs_horizon = cfg.task.low_dim_obs_horizon
         assert self._obs_horizon == cfg.task.img_obs_horizon
 
         self._down_sample_steps = cfg.task.obs_down_sample_steps
 
-        self._observation_buffer = deque(maxlen=(self._obs_horizon - 1) * self._down_sample_steps + 1)
+        self._buffer_size = (self._obs_horizon - 1) * self._down_sample_steps + 1
+        self._observation_buffer = deque(maxlen=self._buffer_size)
+        self._obs_indices = list(range(0, self._buffer_size, self._down_sample_steps))
 
         self._trajectory_stitcher = TrajectoryStitcher(stitching_offset=stitching_offset)
-        self._last_action = torch.zeros((cfg.task.action_horizon, self._policy.action_dim), dtype=torch.float32)
-        self._last_action[..., -1] = 0.05
+
+        self._device = None
+        self._last_action = None
+        self._interpolator = None
+
         self._num_steps_to_roll_out = num_steps_to_roll_out
         self._num_steps_rolled_out = 0
+        self._cold_start = True
+
+        self._obs_keys = None
 
         self._action_pose_representation = cfg.task.dataset.pose_repr.action_pose_repr
 
-    def to(self, device: torch.device) -> 'DiffusionPolicy':
+    def _initialize_action_buffer(self, action_dim: int):
+        """Initialize action buffer on the correct device."""
+        if self._last_action is None:
+            self._last_action = torch.zeros(
+                (self._policy.action_horizon, action_dim), dtype=torch.float32, device=self._device
+            )
+            self._last_action[..., -1] = self._default_gripper_value
+
+    def to(self, device: torch.device) -> "DiffusionPolicy":
         """Moves the policy to the specified device.
 
         Args:
@@ -72,7 +98,9 @@ class DiffusionPolicy(torch.nn.Module):
             The policy instance moved to the specified device.
         """
         super().to(device)
-        self._last_action = self._last_action.to(device)
+        self._device = device
+        if self._last_action is not None:
+            self._last_action = self._last_action.to(device)
         return self
 
     def forward(self, observations: dict[str, np.ndarray]) -> np.ndarray:
@@ -84,45 +112,71 @@ class DiffusionPolicy(torch.nn.Module):
         Returns:
             The action to take, typically a numpy array representing the action space.
         """
+        if self._obs_keys is None:
+            self._obs_keys = list(observations.keys())
+
         self._observation_buffer.append({k: v[np.newaxis, ...].copy() for k, v in observations.items()})
-        if len(self._observation_buffer) < (self._obs_horizon - 1) * self._down_sample_steps + 1:
+
+        if self._last_action is None:
+            self._initialize_action_buffer(action_dim=self._policy.action_dim)
+
+        if len(self._observation_buffer) < self._buffer_size:
             # Not enough observations to make a prediction
             action = np.zeros(self._policy.action_dim, dtype=np.float32)
-            action[..., -1] = 0.05
+            action[..., -1] = self._default_gripper_value
             return action
 
-        if self._num_steps_rolled_out // self._down_sample_steps < self._num_steps_to_roll_out:
+        if self._num_steps_rolled_out >= 1 and (self._num_steps_rolled_out // self._down_sample_steps < self._num_steps_to_roll_out):
             # If we have not rolled out enough steps, use the last action
-            action = LinearInterpolator(self._last_action, self._down_sample_steps).interpolate(self._num_steps_rolled_out)
+            if self._interpolator is None:
+                self._interpolator = LinearInterpolator(self._last_action, self._down_sample_steps)
+            action = self._interpolator.interpolate(self._num_steps_rolled_out)
             self._num_steps_rolled_out += 1
-            return action.detach().cpu().numpy()
+            return action.cpu().numpy()
 
         obs_dict = {
-                k: np.concatenate([self._observation_buffer[i][k] for i in reversed(range(len(self._observation_buffer)-1, -1, -self._down_sample_steps))], axis=0)
-            for k in observations.keys()
+            k: np.concatenate([
+                self._observation_buffer[i][k] 
+                for i in self._obs_indices
+            ], axis=0)
+            for k in self._obs_keys
         }
+
         obs_dict = {
-                "robot0_joints_pos": obs_dict["state.robot0_joints_pos"],
-                "camera0_rgb": obs_dict["camera0_rgb"],
-                "camera1_rgb": obs_dict["camera1_rgb"],
-                }
-        obs_dict = get_real_obs_dict(obs_dict, self._shape_meta)
-        obs_dict = dict_apply(
-            obs_dict, lambda x: torch.tensor(x[np.newaxis, ...], device=next(self.parameters()).device, dtype=torch.float32)
+            "robot0_joints_pos": obs_dict["state.robot0_joints_pos"],
+            "camera0_rgb": obs_dict["camera0_rgb"],
+            "camera1_rgb": obs_dict["camera1_rgb"],
+        }
+        obs_dict_mapped = get_real_obs_dict(obs_dict, self._shape_meta)
+        obs_dict_mapped = dict_apply(
+            obs_dict_mapped, lambda x: torch.from_numpy(x[np.newaxis, ...]).to(device=self._device, dtype=torch.float32)
         )
+
         with torch.no_grad():
-            result = self._policy.predict_action(obs_dict)
-            action = result["action"].detach().cpu()[0]
+            result = self._policy.predict_action(obs_dict_mapped)
+            action = result["action"][0]
+
+            robot_pos = torch.from_numpy(observations["state.robot0_joints_pos"]).to(
+                device=self._device, dtype=torch.float32
+            )
 
             if self._action_pose_representation == "relative":
-                action += observations["state.robot0_joints_pos"]
+                action = action + robot_pos
             elif self._action_pose_representation == "relative_head":
-                action[..., :-1] += observations["state.robot0_joints_pos"][:-1]
-            # Store the action for the next step
-            self._last_action = self._trajectory_stitcher.stitch(self._last_action, result['action'][0], self._num_steps_rolled_out // self._down_sample_steps)
+                action[..., :-1] = action[..., :-1] + robot_pos[..., :-1]
+
+            if self._cold_start:
+                self._last_action = action
+                self._cold_start = False
+            else:
+                self._last_action = self._trajectory_stitcher.stitch(
+                    self._last_action, action, self._num_steps_rolled_out // self._down_sample_steps
+                )
+
+        self._interpolator = None
 
         self._num_steps_rolled_out = 1
-        return self._last_action[0].detach().cpu().numpy()
+        return self._last_action[0].cpu().numpy()
 
     def reset(self) -> None:
         """Resets the policy state, if applicable."""
@@ -130,5 +184,9 @@ class DiffusionPolicy(torch.nn.Module):
         self._policy.reset()
         self._observation_buffer.clear()
         self._num_steps_rolled_out = 0
-        self._last_action = torch.zeros_like(self._last_action, device=self._last_action.device, dtype=torch.float32)
-        self._last_action[..., -1] = 0.05
+        self._cold_start = True
+        self._interpolator = None
+
+        if self._last_action is not None:
+            self._last_action.zero_()
+            self._last_action[..., -1] = self._default_gripper_value
