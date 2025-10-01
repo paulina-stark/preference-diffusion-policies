@@ -3,117 +3,139 @@
   <!-- Default parameters for all branches -->
   <default>
     <default class="branch">
-      <geom type="cylinder" 
-            size="0.008 0.08" 
+      <geom type="cylinder"
+            size="0.008 0.08"
             quat="0 0 0.7071 0.7071"
-            friction="3 0.02 0.02"
+            friction="1.2 0.01 0.01"
             contype="4"
-            conaffinity="3"
-            solref="0.005 1"
-            solimp="2.0 2.0 2.0" 
+            conaffinity="7"
+            solref="0.002 1"
+            solimp="0.98 0.995 0.0001"
             condim="6"
-            margin="0.001"/>
-      <joint type="free" damping="0.01" armature="0.01"/>
+            mass="0.05"
+            margin="0.0"/>
+      <joint type="free" damping="1.0" armature="0.01"/>
     </default>
   </default>
 
   <worldbody>
 
     <!-- Vegetables Box -->
-    <body name="vegetables_box" pos="0.08 0.45 0.055">
-      <geom type="box" size="0.2   0.005 0.05 " pos=" 0   -0.2  0.0 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1"/>
-      <geom type="box" size="0.2   0.005 0.15 " pos=" 0    0.2  0.1 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1"/>
-      <geom type="box" size="0.005 0.2   0.15 " pos="-0.2  0    0.1 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1"/>
-      <geom type="box" size="0.005 0.2   0.05 " pos=" 0.2  0    0.0 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1"/>
-      <geom type="box" size="0.2   0.2   0.005" pos=" 0    0   -0.04" rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1" name="box_bottom_plate"/>
+    <body name="vegetables_box" pos="0.08 0.35 0.055">
+      <geom type="box" size="0.2   0.005 0.05 " pos=" 0   -0.2  0.0 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
+      <geom type="box" size="0.2   0.005 0.15 " pos=" 0    0.2  0.1 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
+      <geom type="box" size="0.005 0.2   0.15 " pos="-0.2  0    0.1 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
+      <geom type="box" size="0.005 0.2   0.05 " pos=" 0.2  0    0.0 " rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
+      <geom type="box" size="0.2   0.2   0.005" pos=" 0    0   -0.04" rgba="0.1 0.1 0.1 1" contype="1" conaffinity="1" name="box_bottom_plate" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
     </body>
 
     <!-- "trunk" -->
     <body name="pillar" pos="0.0 0.0 0.0" gravcomp="1">
-      <geom type="cylinder" size="0.02 10" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.02 10" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
     </body>
 
     <!-- "branch1" - weld point -->
     <body name="branch1_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
-      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
+      <site name="branch1_weld_site" pos="0 0 0" size="0.005" rgba="0 1 0 1"/>
     </body>
 
     <!-- "branch2" - weld point -->
     <body name="branch2_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
-      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
+      <site name="branch2_weld_site" pos="0 0 0" size="0.005" rgba="0 1 0 1"/>
     </body>
 
     <!-- "branch3" - weld point -->
     <body name="branch3_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
-      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
+      <site name="branch3_weld_site" pos="0 0 0" size="0.005" rgba="0 1 0 1"/>
     </body>
 
     <!-- "branch4" - weld point -->
     <body name="branch4_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
-      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
+      <site name="branch4_weld_site" pos="0 0 0" size="0.005" rgba="0 1 0 1"/>
     </body>
 
     <!-- "branch5" - weld point -->
     <body name="branch5_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
-      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
+      <site name="branch5_weld_site" pos="0 0 0" size="0.005" rgba="0 1 0 1"/>
     </body>
 
     <!-- "branch6" - weld point -->
     <body name="branch6_weld_point" pos="0.0 0.0 0.0" quat="0 0 0.7071 0.7071" gravcomp="1">
-      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1"/>
+      <geom type="cylinder" size="0.01 0.003" rgba="0.5 0.5 0.5 1" contype="0" conaffinity="0"/>
+      <site name="branch6_weld_site" pos="0 0 0" size="0.005" rgba="0 1 0 1"/>
     </body>
 
-    <!-- "branch1" -->
+    <!-- "branch1" - mocap body (kinematically controlled when attached) -->
+    <body name="branch1_mocap" pos="0.0 0.0 0.0" mocap="true">
+      <geom name="branch1_geom_mocap" class="branch" rgba="1 0 0 1"/>
+    </body>
+
+    <!-- "branch1" - free body (dynamically controlled when detached) -->
     <body name="branch1" pos="0.0 0.0 0.0">
       <joint class="branch" name="joint_of_branch1"/>
-
-      <!-- upper part of branch1 -->
       <geom name="branch1_geom" class="branch" rgba="1 0 0 1"/>
-
-      <!-- lower part of branch1 -->
-      <geom name="branch1_lower_geom" class="branch" rgba="1 0 0 1"/>
     </body>
 
-    <!-- "branch2" -->
+    <!-- "branch2" - mocap body -->
+    <body name="branch2_mocap" pos="0.0 0.0 0.0" mocap="true">
+      <geom name="branch2_geom_mocap" class="branch" rgba="0.1 0.1 0.1 1"/>
+    </body>
+
+    <!-- "branch2" - free body -->
     <body name="branch2" pos="0.0 0.0 0.0">
       <joint class="branch" name="joint_of_branch2"/>
       <geom name="branch2_geom" class="branch" rgba="0.1 0.1 0.1 1"/>
     </body>
 
-    <!-- "branch3" -->
+    <!-- "branch3" - mocap body -->
+    <body name="branch3_mocap" pos="0.0 0.0 0.0" mocap="true">
+      <geom name="branch3_geom_mocap" class="branch" rgba="0.1 0.1 0.1 1"/>
+    </body>
+
+    <!-- "branch3" - free body -->
     <body name="branch3" pos="0.0 0.0 0.0">
       <joint class="branch" name="joint_of_branch3"/>
       <geom name="branch3_geom" class="branch" rgba="0.1 0.1 0.1 1"/>
     </body>
 
-    <!-- "branch4" -->
+    <!-- "branch4" - mocap body -->
+    <body name="branch4_mocap" pos="0.0 0.0 0.0" mocap="true">
+      <geom name="branch4_geom_mocap" class="branch" rgba="0.1 0.1 0.1 1"/>
+    </body>
+
+    <!-- "branch4" - free body -->
     <body name="branch4" pos="0.0 0.0 0.0">
       <joint class="branch" name="joint_of_branch4"/>
       <geom name="branch4_geom" class="branch" rgba="0.1 0.1 0.1 1"/>
     </body>
 
-    <!-- "branch5" -->
+    <!-- "branch5" - mocap body -->
+    <body name="branch5_mocap" pos="0.0 0.0 0.0" mocap="true">
+      <geom name="branch5_geom_mocap" class="branch" rgba="0.1 0.1 0.1 1"/>
+    </body>
+
+    <!-- "branch5" - free body -->
     <body name="branch5" pos="0.0 0.0 0.0">
       <joint class="branch" name="joint_of_branch5"/>
       <geom name="branch5_geom" class="branch" rgba="0.1 0.1 0.1 1"/>
     </body>
 
-    <!-- "branch6" -->
+    <!-- "branch6" - mocap body -->
+    <body name="branch6_mocap" pos="0.0 0.0 0.0" mocap="true">
+      <geom name="branch6_geom_mocap" class="branch" rgba="0.1 0.1 0.1 1"/>
+    </body>
+
+    <!-- "branch6" - free body -->
     <body name="branch6" pos="0.0 0.0 0.0">
       <joint class="branch" name="joint_of_branch6"/>
       <geom name="branch6_geom" class="branch" rgba="0.1 0.1 0.1 1"/>
     </body>
 
   </worldbody>
-
-  <equality>
-    <!-- Weld branches to pillar -->
-    <weld name="weld_branch1" body1="branch1_weld_point" body2="branch1"/>
-    <weld name="weld_branch2" body1="branch2_weld_point" body2="branch2"/>
-    <weld name="weld_branch3" body1="branch3_weld_point" body2="branch3"/>
-    <weld name="weld_branch4" body1="branch4_weld_point" body2="branch4"/>
-    <weld name="weld_branch5" body1="branch5_weld_point" body2="branch5"/>
-    <weld name="weld_branch6" body1="branch6_weld_point" body2="branch6"/>
-  </equality>
 
 </mujoco>

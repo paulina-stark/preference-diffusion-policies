@@ -14,8 +14,10 @@ from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 from scipy.spatial.transform import Rotation
 
 from diffuse_tomatoes.envs import detach_branches
+from diffuse_tomatoes.envs import kinematic_attachment
 
 from ..geometry.pose3 import Pose3
+import time
 
 np.random.seed(1)
 
@@ -31,7 +33,13 @@ class Z1BaseEnv(gym.Env):
         "render_fps": 60,
     }
 
-    def __init__(self, render_mode: str | None = None, nstep: int = 1, key_callback: Callable | None = None, num_episodes: int | None = None):
+    def __init__(
+        self,
+        render_mode: str | None = None,
+        nstep: int = 1,
+        key_callback: Callable | None = None,
+        num_episodes: int | None = None,
+    ):
         """Construct the MuJoCo environment."""
         super().__init__()
         self.model = mujoco.MjModel.from_xml_path(
@@ -53,6 +61,14 @@ class Z1BaseEnv(gym.Env):
             "branch5_weld_point",
             "branch6_weld_point",
         ]
+        self._branch_geom_names_mocap = [
+            "branch1_geom_mocap",
+            "branch2_geom_mocap",
+            "branch3_geom_mocap",
+            "branch4_geom_mocap",
+            "branch5_geom_mocap",
+            "branch6_geom_mocap",
+        ]
         self._branch_geom_names = [
             "branch1_geom",
             "branch2_geom",
@@ -60,7 +76,6 @@ class Z1BaseEnv(gym.Env):
             "branch4_geom",
             "branch5_geom",
             "branch6_geom",
-            "branch1_lower_geom",
         ]
         self._branch_joint_names = [
             "joint_of_branch1",
@@ -70,40 +85,65 @@ class Z1BaseEnv(gym.Env):
             "joint_of_branch5",
             "joint_of_branch6",
         ]
-        self._weld_names = [
-            "weld_branch1",
-            "weld_branch2",
-            "weld_branch3",
-            "weld_branch4",
-            "weld_branch5",
-            "weld_branch6",
-        ]
         self._gripper_mover_geom_names = [
             "gripper_mover_box1",
             "gripper_mover_box2",
             "gripper_mover_box3",
         ]
-        self._gripper_stator_geom_names = [
-            "gripper_stator_box1",
-            "gripper_stator_box2",
-            "gripper_stator_box3",
-        ]
 
+        self._branch1_kinematic_attachment = kinematic_attachment.KinematicAttachment(
+            self.model, self.data, "branch1", "branch1_weld_site"
+        )
+        self._branch2_kinematic_attachment = kinematic_attachment.KinematicAttachment(
+            self.model, self.data, "branch2", "branch2_weld_site"
+        )
+        self._branch3_kinematic_attachment = kinematic_attachment.KinematicAttachment(
+            self.model, self.data, "branch3", "branch3_weld_site"
+        )
+        self._branch4_kinematic_attachment = kinematic_attachment.KinematicAttachment(
+            self.model, self.data, "branch4", "branch4_weld_site"
+        )
+        self._branch5_kinematic_attachment = kinematic_attachment.KinematicAttachment(
+            self.model, self.data, "branch5", "branch5_weld_site"
+        )
+        self._branch6_kinematic_attachment = kinematic_attachment.KinematicAttachment(
+            self.model, self.data, "branch6", "branch6_weld_site"
+        )
+
+        # Mocap geoms (used for collision detection when attached)
+        self._branch_geoms_mocap = {
+            branch_geom_name.replace("_geom_mocap", ""): mujoco.mj_name2id(
+                self.model, mujoco.mjtObj.mjOBJ_GEOM, branch_geom_name
+            )
+            for branch_geom_name in self._branch_geom_names_mocap
+        }
+        # Free geoms (used when detached)
         self._branch_geoms = {
             branch_geom_name.replace("_geom", ""): mujoco.mj_name2id(
                 self.model, mujoco.mjtObj.mjOBJ_GEOM, branch_geom_name
             )
             for branch_geom_name in self._branch_geom_names
         }
-        self._welds = {
-            weld_name.replace("weld_", ""): mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_EQUALITY, weld_name)
-            for weld_name in self._weld_names
-        }
         self._gripper_geom_ids = [
-            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
-            for name in self._gripper_stator_geom_names + self._gripper_mover_geom_names
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name) for name in self._gripper_mover_geom_names
         ]
+        self._near_gripper_ids = [mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "gripper_mover_box2")]
+        # Use mocap geoms for near detection when attached
+        self._near_branch_ids = [gid for gid in self._branch_geoms_mocap.values()]
 
+        (self._near_gripper_ids_np, self._near_branch_ids_np, self._near_radii) = (
+            detach_branches.precompute_near_culling(self.model, self._near_gripper_ids, self._near_branch_ids)
+        )
+        self._near_margin = 0.015  # 1.5 cm, adjust if needed
+        # Use mocap geoms for detachment detection
+        self._branch_geomid_to_deatch_fn = {
+            self._branch_geoms_mocap["branch1"]: self._branch1_kinematic_attachment.detach_now,
+            self._branch_geoms_mocap["branch2"]: self._branch2_kinematic_attachment.detach_now,
+            self._branch_geoms_mocap["branch3"]: self._branch3_kinematic_attachment.detach_now,
+            self._branch_geoms_mocap["branch4"]: self._branch4_kinematic_attachment.detach_now,
+            self._branch_geoms_mocap["branch5"]: self._branch5_kinematic_attachment.detach_now,
+            self._branch_geoms_mocap["branch6"]: self._branch6_kinematic_attachment.detach_now,
+        }
         obs_dim = self.model.nq + self.model.nv
         act_dim = self.model.nu
 
@@ -122,7 +162,7 @@ class Z1BaseEnv(gym.Env):
         self._ctx.make_current()
 
         self._opt = mujoco.MjvOption()
-        self._scn = mujoco.MjvScene(self.model, maxgeom=10_000)
+        self._scn = mujoco.MjvScene(self.model, maxgeom=800)
         self._con = mujoco.MjrContext(self.model, mujoco.mjtFontScale.mjFONTSCALE_150)
 
         self.render_mode = render_mode
@@ -139,10 +179,15 @@ class Z1BaseEnv(gym.Env):
             {},
         )
 
+        self._observation_renderer = mujoco.Renderer(self.model, self.width, self.height)
+
         self._exit_requested = False
 
         self._num_episodes = num_episodes
         self._episode_id = -1
+
+        # Visualization state for force vectors
+        self._viz_force_data = []  # List of (contact_pos, pull_direction_world, force_factor)
 
     def set_nstep(self, nstep: int) -> None:
         """Set the number of simulation substeps.
@@ -151,6 +196,22 @@ class Z1BaseEnv(gym.Env):
             nstep (int): The number of substeps.
         """
         self._nstep = nstep
+
+    def _get_attachment_for_geom(self, geom_id: int):
+        """Get the kinematic attachment object for a given mocap geom ID."""
+        if geom_id == self._branch_geoms_mocap["branch1"]:
+            return self._branch1_kinematic_attachment
+        elif geom_id == self._branch_geoms_mocap["branch2"]:
+            return self._branch2_kinematic_attachment
+        elif geom_id == self._branch_geoms_mocap["branch3"]:
+            return self._branch3_kinematic_attachment
+        elif geom_id == self._branch_geoms_mocap["branch4"]:
+            return self._branch4_kinematic_attachment
+        elif geom_id == self._branch_geoms_mocap["branch5"]:
+            return self._branch5_kinematic_attachment
+        elif geom_id == self._branch_geoms_mocap["branch6"]:
+            return self._branch6_kinematic_attachment
+        return None
 
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
@@ -190,8 +251,30 @@ class Z1BaseEnv(gym.Env):
             A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
         """
         self.data.ctrl[:] = action
-        mujoco.mj_step(self.model, self.data, nstep=self._nstep)
-        detach_branches.detach_on_force(self.model, self.data, self._branch_geoms, self._welds, self._gripper_geom_ids)
+        # Clear previous visualization data
+        self._viz_force_data = []
+        for _ in range(self._nstep):
+            mujoco.mj_step(self.model, self.data)
+            # Check for detachment after physics step
+            # Only check detachment for branches that are currently attached
+            attached_branch_geoms = {
+                gid: detach_fn
+                for gid, detach_fn in self._branch_geomid_to_deatch_fn.items()
+                if self._get_attachment_for_geom(gid).attached
+            }
+            if attached_branch_geoms and detach_branches.any_gripper_near_branch(
+                self.data,
+                self._near_gripper_ids_np,
+                self._near_branch_ids_np,
+                self._near_radii,
+                self._near_margin,
+            ):
+                viz_data = detach_branches.detach_on_force_fast(
+                    self.model, self.data, attached_branch_geoms, self._gripper_geom_ids, force_threshold=100.0
+                )
+                # Store visualization data from the last substep
+                if viz_data:
+                    self._viz_force_data = viz_data
         obs = self._get_obs()
         reward = 0.0
         terminated = False
@@ -224,8 +307,99 @@ class Z1BaseEnv(gym.Env):
                 self._viewer.cam.lookat[:] = np.array([0.0, 0.0, 0.4])
             else:
                 self._viewer.sync()
+
+            # Draw force visualization arrows
+            # self._draw_force_arrows()
             return None
         return self.mujoco_renderer.render(self.render_mode)
+
+    def _draw_force_arrows(self):
+        """Draw force visualization arrows in the MuJoCo viewer."""
+        if not hasattr(self, "_viewer") or self._viewer is None:
+            return
+
+        # Reset the user scene geometry count at the start of each frame
+        self._viewer.user_scn.ngeom = 0
+
+        # Draw arrows for each contact with force data
+        for contact_pos, pull_direction_world, force_factor in self._viz_force_data:
+            # Arrow length proportional to force factor, but clamped for visibility
+            arrow_length = min(abs(force_factor) * 0.1, 0.2)  # Max 20cm arrow
+
+            # Color based on force factor:
+            # Green (force_factor < 0.5): weak force
+            # Yellow (0.5 <= force_factor < 1.0): medium force
+            # Red (force_factor >= 1.0): strong force (would trigger detachment)
+            if force_factor < 0.5:
+                color = np.array([0.2, 1.0, 0.2, 1.0])  # Green
+            elif force_factor < 1.0:
+                # Interpolate from green to yellow
+                t = (force_factor - 0.5) / 0.5
+                color = np.array([0.2 + 0.8 * t, 1.0, 0.2 * (1 - t), 1.0])  # Green to Yellow
+            else:
+                # Interpolate from yellow to red
+                t = min((force_factor - 1.0) / 2.0, 1.0)  # Saturate at force_factor = 3.0
+                color = np.array([1.0, 1.0 * (1 - t), 0.0, 1.0])  # Yellow to Red
+
+            # Draw the arrow using MuJoCo's visualization primitives
+            arrow_end = contact_pos + pull_direction_world * arrow_length
+
+            # Add arrow to viewer scene
+            if self._viewer.user_scn.ngeom < self._viewer.user_scn.maxgeom:
+                geom = self._viewer.user_scn.geoms[self._viewer.user_scn.ngeom]
+                self._viewer.user_scn.ngeom += 1
+
+                # Set arrow properties
+                geom.type = mujoco.mjtGeom.mjGEOM_ARROW
+                geom.size[:] = [0.005, 0.005, arrow_length]  # radius, radius, length
+                geom.pos[:] = contact_pos
+
+                # Set rotation matrix to orient arrow along pull direction
+                rotation_matrix = self._get_rotation_matrix_for_arrow(pull_direction_world)
+                geom.mat[:] = rotation_matrix
+
+                geom.rgba[:] = color
+
+    def _get_rotation_matrix_for_arrow(self, direction: np.ndarray) -> np.ndarray:
+        """Get rotation matrix to orient an arrow along a given direction.
+
+        Args:
+            direction: 3D direction vector (will be normalized)
+
+        Returns:
+            Flattened 3x3 rotation matrix (9 elements)
+        """
+        # Normalize direction
+        direction = direction / (np.linalg.norm(direction) + 1e-10)
+
+        # Default arrow points along +Z in MuJoCo
+        default_dir = np.array([0.0, 0.0, 1.0])
+
+        # If direction is already along +Z, return identity
+        if np.allclose(direction, default_dir):
+            return np.eye(3).flatten()
+
+        # If direction is along -Z, rotate 180 degrees around X
+        if np.allclose(direction, -default_dir):
+            return np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]]).flatten()
+
+        # Compute rotation axis (cross product)
+        axis = np.cross(default_dir, direction)
+        axis_norm = np.linalg.norm(axis)
+
+        if axis_norm < 1e-10:
+            return np.eye(3).flatten()
+
+        axis = axis / axis_norm
+
+        # Compute rotation angle
+        angle = np.arccos(np.clip(np.dot(default_dir, direction), -1.0, 1.0))
+
+        # Rodrigues' rotation formula
+        K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+
+        R = np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * (K @ K)
+        return R
 
     def close(self):
         """Close the simulation and clean up the environment.
@@ -241,14 +415,10 @@ class Z1BaseEnv(gym.Env):
 
         # Tear down the actual OpenGL context last
         if getattr(self, "_ctx", None) is not None:
-            self._ctx.free()   # destroys the hidden GLFW/EGL context and unbinds it
+            self._ctx.free()  # destroys the hidden GLFW/EGL context and unbinds it
             self._ctx = None
 
         super().close()
-
-    def reattach_all_welds(self):
-        """Reattach all welds in the model."""
-        detach_branches.reattach_all(self.data, self._branch_geoms, self._welds)
 
     def get_current_time(self):
         """Return the current simulation time in seconds."""
@@ -270,27 +440,14 @@ class Z1BaseEnv(gym.Env):
         return obs
 
     def _render_cam(self, cam_name):
-        cam = mujoco.MjvCamera()
-        mujoco.mjv_defaultCamera(cam)
-        cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
-        cam.fixedcamid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, cam_name)
-
-        # Update scene from current state
-        mujoco.mjv_updateScene(self.model, self.data, self._opt, None, cam, mujoco.mjtCatBit.mjCAT_ALL, self._scn)
-
-        # Render to offscreen buffer
-        rect = mujoco.MjrRect(0, 0, self.width, self.height)
-        mujoco.mjr_render(rect, self._scn, self._con)
-
-        rgb = np.empty((self.height, self.width, 3), dtype=np.uint8)
-        depth = np.empty((self.height, self.width), dtype=np.float32)
-        mujoco.mjr_readPixels(rgb, depth, rect, self._con)
-        return np.flipud(rgb)  # OpenGL origin is bottom-left
+        self._observation_renderer.update_scene(self.data, camera=cam_name)
+        img = self._observation_renderer.render()
+        return img
 
     def _set_pillar_and_branches_target_poses(
         self,
         z1_base_tform_gripping_pose: Pose3,
-        total_number_of_branches_to_use: tuple[int, int] = (2, 6),
+        total_number_of_branches_to_use: tuple[int, int] = (1, 6),
         gripping_x_offset_m: float = 0.05,
         gripping_y_offset_m: float = -0.07,
         gripping_z_offset_m: float = -0.045,
@@ -299,7 +456,7 @@ class Z1BaseEnv(gym.Env):
         branch_rotation_variation_deg: float = 20.0,
         distance_pillar_center_axis_to_weld_point_m: float = 0.0275,
         probability_of_branch_looking_to_right_of_pillar: float = 0.5,
-        branch_free_joint_initial_distance_m: float = 0.12,
+        branch_free_joint_initial_distance_m: float = 0.08,
     ):
         """Set the pillar and branches target poses for the given gripping pose."""
 
@@ -357,16 +514,14 @@ class Z1BaseEnv(gym.Env):
                 Pose3(x=float(x), y=float(y), z=float(z), rx=float(rx), ry=float(ry), rz=float(rz), degrees=True)
             )
 
-        # Color the target branch (which is always the first one) in red and green and all others in green.
-        for geom_name in self._branch_geom_names:
+        # Color the target branch (which is always the first one) in red and all others in green.
+        # Update both mocap and free geoms
+        for geom_name in self._branch_geom_names_mocap + self._branch_geom_names:
             geom_id = self.model.geom(geom_name).id
             if geom_name.startswith("branch1_geom"):
                 self.model.geom_rgba[geom_id, :] = [1, 0.2, 0.1, 1]  # red
             else:
                 self.model.geom_rgba[geom_id, :] = [0.2, 0.9, 0.1, 1]  # all other branches green
-
-        # Set the length proportions of branch1's upper (red) and lower (green) parts.
-        self._set_branch1_proportions(red_proportion=self._sample_red_proportion())
 
         set_z1_base_tform_geom_pose(self._pillar_geom_name, z1_base_tform_pillar)
         set_z1_base_tform_geom_pose(self._weld_point_geom_names[0], z1_base_tform_target_weld_point)
@@ -390,32 +545,15 @@ class Z1BaseEnv(gym.Env):
                 z1_base_tform_branch_joint * Pose3(z=distance, rx=90, degrees=True),
             )
 
-        self.reattach_all_welds()
+        # Force re-attachment even if already attached (for reset)
+        self._branch1_kinematic_attachment.attach_now(force=True)
+        self._branch2_kinematic_attachment.attach_now(force=True)
+        self._branch3_kinematic_attachment.attach_now(force=True)
+        self._branch4_kinematic_attachment.attach_now(force=True)
+        self._branch5_kinematic_attachment.attach_now(force=True)
+        self._branch6_kinematic_attachment.attach_now(force=True)
 
-    def _set_branch1_proportions(self, red_proportion: float):
-        """Set the length proportions of branch1's upper (red) and lower (green) parts."""
-        red_proportion = np.clip(red_proportion, 0.0, 1.0)
-        upper_length = 0.08 * red_proportion  # total branch length is 0.08m
-        upper_geom_id = self.model.geom("branch1_geom").id
-        lower_geom_id = self.model.geom("branch1_lower_geom").id
-
-        # Update upper
-        self.model.geom_size[upper_geom_id, 1] = upper_length
-        self.model.geom_pos[upper_geom_id, 1] = upper_length
-
-        # Update lower
-        self.model.geom_size[lower_geom_id, 1] = 0.08 - upper_length
-        self.model.geom_pos[lower_geom_id, 1] = upper_length * 2 + (0.08 - upper_length)
-
-    def _sample_red_proportion(self) -> float:
-        """Sample a random red proportion for branch1 between 0.0 and 1.0, with a bias towards 1.0 (completely red)."""
-        if np.random.rand() < 0.15:  # 15% chance of being exactly 1.0
-            return 1.0
-        return float(np.random.beta(4, 1))
-
-    def _run_simulation_for_some_time(self):
-        """Run the simulation for some time, such that e.g. the welds can move to their attachment points and e.g. the arm can move to the starting pose of the new episode."""
-        mujoco.mj_step(self.model, self.data, nstep=800)
+        mujoco.mj_step(self.model, self.data)
         self.data.time = 0.0
 
     def _key_callback_with_exit_impl(self, keycode: int) -> None:

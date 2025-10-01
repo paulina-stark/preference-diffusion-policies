@@ -36,7 +36,6 @@ class Z1TeleopEnv(Z1BaseEnv):
         ry = float(np.random.uniform(low=-20, high=20))
         rz = float(np.random.uniform(low=-20, high=20))
         self._set_pillar_and_branches_target_poses(Pose3(x=x, y=y, z=z, rx=90.0 + rx, ry=ry, rz=rz, degrees=True))
-        self._run_simulation_for_some_time()
         obs = self._get_obs()
         return obs, info
 

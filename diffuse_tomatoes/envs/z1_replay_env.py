@@ -46,8 +46,6 @@ class Z1ReplayEnv(Z1BaseEnv):
         if normalize_timestamps:
             self._action_data = {id: (data[0], data[1] - data[1][0], data[2]) for id, data in self._action_data.items()}
 
-        self._letting_go_counter = 0
-
         self._harvesting_success_episode_ids = []
 
         self._num_episodes = max(raw_action_data.keys())
@@ -63,9 +61,18 @@ class Z1ReplayEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
-        self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3
+
+        reset_action = self._action_data[self._episode_id + 1][0][0].copy()
+        reset_action[-2] -= np.pi / 2.0
+        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
+        initial_qpos = self.data.qpos.copy()
+        initial_qpos[:7] = reset_action[:7]
+        if options is None:
+            options = {}
+        options["initial_qpos"] = initial_qpos
+
         obs, info = super().reset(seed=seed, options=options)
 
         # If it is an episode without a gripping pose, do not attach any branches and just return (as this should be skipped anyhow).
@@ -87,11 +94,6 @@ class Z1ReplayEnv(Z1BaseEnv):
             w=z1_base_tform_gripping_pose_rotation[3],
         )
         self._set_pillar_and_branches_target_poses(z1_base_tform_gripping_pose)
-        reset_action = self._action_data[self._episode_id][0][0].copy()
-        reset_action[-2] -= np.pi / 2.0
-        reset_action[-1] = 0.05 if reset_action[-1] < 0.01 else 0.0
-        self.data.ctrl[:] = reset_action
-        self._run_simulation_for_some_time()
         obs = self._get_obs()
         return obs, info
 
@@ -104,41 +106,6 @@ class Z1ReplayEnv(Z1BaseEnv):
         Returns:
             A tuple with the observations dict, a reward value, flags for if the simulation is terminated or truncated, and an info dict.
         """
-        # Determine if the peduncle is still connected to the pillar.
-        peduncle_still_welded_on = False
-        detachable_branch_geom_name = list(self._branch_geoms.keys())[0]
-        detachable_branch_geom_id = self.model.body(detachable_branch_geom_name).id
-        weld_id = self._welds[detachable_branch_geom_name]
-        if not (weld_id == -1 or detachable_branch_geom_id == -1):
-            peduncle_still_welded_on = self.data.eq_active[weld_id] == 1
-
-        # Determine the gripper state.
-        gripper_open = (
-            self.data.qpos[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, self._gripper_joint_name)] > 0.03
-        )
-
-        # The friction should be high if the gripper is closed and the peduncle is not attached anymore in order to clamp the peduncle firmly.
-        new_sliding_friction = 0.001
-        new_torsional_friction = 0.001
-        new_rolling_friction = 0.001
-        if not gripper_open and not peduncle_still_welded_on:
-            new_sliding_friction = 10
-            new_torsional_friction = 10
-            new_rolling_friction = 10
-        self.model.geom_friction[
-            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, self._branch_geom_names[0])
-        ] = [new_sliding_friction, new_torsional_friction, new_rolling_friction]
-        self.model.geom_friction[
-            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, self._branch_geom_names[-1])
-        ] = [new_sliding_friction, new_torsional_friction, new_rolling_friction]
-
-        # Disable contacts between the hook and the branch when putting the branch in the box.
-        if gripper_open and not peduncle_still_welded_on:
-            self._letting_go_counter += 1
-            if self._letting_go_counter > 3:
-                branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
-                self.model.geom_conaffinity[branch_geom_id] = 1
-
         # Check if the branch is touching the box bottom plate (which means, that it was a successful harvesting motion).
         branch_is_placed_in_box = False
         for i in range(self.data.ncon):
