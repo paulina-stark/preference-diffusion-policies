@@ -46,10 +46,12 @@ class Z1ReplayEnv(Z1BaseEnv):
         if normalize_timestamps:
             self._action_data = {id: (data[0], data[1] - data[1][0], data[2]) for id, data in self._action_data.items()}
 
-        self._episode_id = -1
         self._letting_go_counter = 0
 
         self._harvesting_success_episode_ids = []
+
+        self._num_episodes = max(raw_action_data.keys())
+        print("Loaded replay data for", self._num_episodes + 1, "episodes.")
 
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
@@ -61,8 +63,6 @@ class Z1ReplayEnv(Z1BaseEnv):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
-        self._episode_id += 1
-        print("Starting episode", self._episode_id)
         self._letting_go_counter = 0
         branch_geom_id = self.model.geom(self._branch_geom_names[0]).id
         self.model.geom_conaffinity[branch_geom_id] = 3

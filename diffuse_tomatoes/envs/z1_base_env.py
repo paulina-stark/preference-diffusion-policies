@@ -31,7 +31,7 @@ class Z1BaseEnv(gym.Env):
         "render_fps": 60,
     }
 
-    def __init__(self, render_mode: str | None = None, nstep: int = 1, key_callback: Callable | None = None):
+    def __init__(self, render_mode: str | None = None, nstep: int = 1, key_callback: Callable | None = None, num_episodes: int | None = None):
         """Construct the MuJoCo environment."""
         super().__init__()
         self.model = mujoco.MjModel.from_xml_path(
@@ -126,7 +126,6 @@ class Z1BaseEnv(gym.Env):
         self._con = mujoco.MjrContext(self.model, mujoco.mjtFontScale.mjFONTSCALE_150)
 
         self.render_mode = render_mode
-        self.viewer = None
 
         self.mujoco_renderer = MujocoRenderer(
             self.model,
@@ -141,6 +140,9 @@ class Z1BaseEnv(gym.Env):
         )
 
         self._exit_requested = False
+
+        self._num_episodes = num_episodes
+        self._episode_id = -1
 
     def set_nstep(self, nstep: int) -> None:
         """Set the number of simulation substeps.
@@ -160,6 +162,8 @@ class Z1BaseEnv(gym.Env):
         Returns:
             A tuple of initial observations and an info dictionary.
         """
+        self._episode_id += 1
+        print("Starting episode", self._episode_id)
         options = {} if options is None else options
         super().reset(seed=seed, options=options)
 
@@ -171,6 +175,9 @@ class Z1BaseEnv(gym.Env):
 
         obs = self._get_obs()
         info = {}
+        if self._exit_requested or (self._num_episodes is not None and self._episode_id >= self._num_episodes):
+            print(f"Reached the specified number of episodes ({self._num_episodes}). Exiting now.")
+            info["exit"] = True
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
@@ -202,8 +209,6 @@ class Z1BaseEnv(gym.Env):
         Returns:
             A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
         """
-        if self._exit_requested:
-            self.close()
         if debug:
             if not hasattr(self, "_viewer") or self._viewer is None:
                 self._viewer = mujoco.viewer.launch_passive(
@@ -227,6 +232,18 @@ class Z1BaseEnv(gym.Env):
 
         Calling close on an already closed environment has no effect and won't raise an error.
         """
+        self.mujoco_renderer = None
+        self.viewer = None
+
+        # Drop references so their destructors run (this will call mjv_freeScene/mjr_freeContext under the hood)
+        self._con = None
+        self._scn = None
+
+        # Tear down the actual OpenGL context last
+        if getattr(self, "_ctx", None) is not None:
+            self._ctx.free()   # destroys the hidden GLFW/EGL context and unbinds it
+            self._ctx = None
+
         super().close()
 
     def reattach_all_welds(self):
