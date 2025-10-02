@@ -159,7 +159,7 @@ class Z1ReplayEnv(Z1BaseEnv):
                 print("Not successfully harvested in episodes:", not_successful)
 
         obs, reward, terminated, truncated, info = super().step(action)
-        if "action" not in obs:
+        if "next_action" not in obs:
             terminated = True
         return obs, reward, terminated, truncated, info
 
@@ -198,7 +198,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         action = self._get_current_action(joint_angle_data, timestamps, current_timestamp)
         action[-2] -= np.pi / 2.0
         action[-1] = 0.05 if action[-1] < 0.01 else 0.0
-        obs["action"] = action
+        obs["next_action"] = action
 
         return obs
 

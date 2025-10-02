@@ -31,7 +31,7 @@ class ReplayPolicy(torch.nn.Module):
         Returns:
             The action to take, typically a numpy array representing the action space.
         """
-        action = observations["action"]
+        action = observations["next_action"]
 
         return action.astype(np.float32)
 
