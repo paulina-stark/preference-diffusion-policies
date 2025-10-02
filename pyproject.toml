@@ -21,6 +21,7 @@ dependencies = [
     "scipy",
     "zarr==2.16.1",
     "cluster-utils",
+    "rerun-sdk",
 ]
 
 [tool.setuptools.packages.find]

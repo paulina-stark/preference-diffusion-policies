@@ -1457,15 +1457,19 @@ name = "diffuse-tomatoes"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "click" },
     { name = "cluster-utils" },
     { name = "feetech-servo-sdk" },
     { name = "gymnasium", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, extra = ["mujoco", "other"], marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
     { name = "gymnasium", version = "1.2.0", source = { registry = "https://pypi.org/simple" }, extra = ["mujoco", "other"], marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
     { name = "imagecodecs" },
+    { name = "imageio" },
+    { name = "matplotlib" },
     { name = "mujoco" },
     { name = "numcodecs" },
     { name = "numpy" },
     { name = "polybot-root" },
+    { name = "rerun-sdk" },
     { name = "scipy" },
     { name = "zarr" },
 ]
@@ -1479,15 +1483,19 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "click" },
     { name = "cluster-utils" },
     { name = "feetech-servo-sdk" },
     { name = "gymnasium", extras = ["mujoco"] },
     { name = "gymnasium", extras = ["other"] },
     { name = "imagecodecs", specifier = "==2024.6.1" },
+    { name = "imageio" },
+    { name = "matplotlib" },
     { name = "mujoco" },
     { name = "numcodecs", specifier = "==0.12.1" },
     { name = "numpy" },
     { name = "polybot-root", editable = "external/polybot" },
+    { name = "rerun-sdk" },
     { name = "scipy" },
     { name = "zarr", specifier = "==2.16.1" },
 ]
