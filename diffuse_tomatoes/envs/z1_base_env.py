@@ -261,9 +261,9 @@ class Z1BaseEnv(gym.Env):
 
     def _get_obs(self):
         obs = {
-            "state": np.concatenate([self.data.qpos, self.data.qvel]),
-            "state.robot0_joints_pos": self.data.qpos[:7],
-            "state.robot0_joints_vel": self.data.qvel[:7],
+            "state": np.concatenate([self.data.qpos, self.data.qvel]).astype(np.float32, copy=False),
+            "state.robot0_joints_pos": self.data.qpos[:7].copy(),
+            "state.robot0_joints_vel": self.data.qvel[:7].copy(),
             "camera0_rgb": self._render_cam("wrist_camera_left").copy(),
             "camera1_rgb": self._render_cam("wrist_camera_right").copy(),
         }
