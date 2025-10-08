@@ -36,6 +36,8 @@ class TeleopPolicy(torch.nn.Module):
         if joint_angles is None:
             raise ValueError("Leader joint angles not available.")
 
+        joint_angles = np.array(joint_angles, dtype=np.float32)
+
         # Optionally clip to action space if provided
         if self.action_space is not None:
             action = np.clip(joint_angles, self.action_space.low, self.action_space.low)
