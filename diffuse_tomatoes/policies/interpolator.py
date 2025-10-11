@@ -1,4 +1,5 @@
 """A module that interpolates trajectories."""
+
 from typing import Protocol
 
 import torch
@@ -6,6 +7,7 @@ import torch
 
 class Interpolator(Protocol):
     """A class for interpolating trajectories."""
+
     def __init__(self, trajectory: torch.Tensor, action_skip: int) -> None:
         """Initialize interpolator.
 
@@ -34,8 +36,10 @@ class Interpolator(Protocol):
         """
         ...
 
+
 class LinearInterpolator:
     """A class for linearly interpolating trajectories."""
+
     def __init__(self, trajectory: torch.Tensor, action_skip: int) -> None:
         """Initialize linear interpolator.
 
