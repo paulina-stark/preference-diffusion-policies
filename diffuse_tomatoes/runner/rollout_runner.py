@@ -19,6 +19,30 @@ from diffuse_tomatoes.policies.base_policy import BasePolicy
 register_codecs()
 
 
+def _is_image_array(arr: np.ndarray) -> bool:
+    # Treat uint8 HxW or HxWxC (C=1/3/4) and stacked TxHxWxC as images
+    if not isinstance(arr, np.ndarray):
+        return False
+    if arr.dtype != np.uint8:
+        return False
+    if arr.ndim == 2:
+        return True
+    if arr.ndim == 3 and arr.shape[-1] in (1, 3, 4):
+        return True
+    if arr.ndim == 4 and arr.shape[-1] in (1, 3, 4):
+        return True
+    return False
+
+
+def _build_compressors_from_episode(data_dict: dict) -> dict:
+    # Choose codecs based on the stacked arrays (after np.stack)
+    threads = max(1, (os.cpu_count() or 2) // 2)
+    comp = {}
+    for k, v in data_dict.items():
+        comp[k] = JpegXl(level=99, numthreads=threads) if _is_image_array(v) else "disk"
+    return comp
+
+
 def rollout_runner(
     desired_control_frequency: float,
     render_frequency: float,
@@ -62,12 +86,16 @@ def rollout_runner(
     env_config = yaml.safe_load(env_config)
     base_env: gym.Env = getattr(import_module(env_module), env_class)(render_mode="rgb_array", **env_config)
 
-    obs_to_record = obs_to_record.split(",") if obs_to_record else None
+    obs_to_record_list = obs_to_record.split(",") if obs_to_record else None
 
     sim_timestep = base_env.sim_timestep
     sim_substeps = max(1, int(round((1.0 / desired_control_frequency) / sim_timestep)))
     actual_control_dt = sim_substeps * sim_timestep
     actual_control_frequency = 1.0 / actual_control_dt
+
+    render_stride = None
+    if render and render_frequency > 0:
+        render_stride = max(1, int(round(actual_control_frequency / render_frequency)))
 
     env = base_env
     if record_video:
@@ -81,6 +109,8 @@ def rollout_runner(
     print(f"Desired control frequency: {desired_control_frequency:.2f} Hz")
     print(f"Actual control frequency: {actual_control_frequency:.2f} Hz")
     print(f"Simulation substeps: {sim_substeps}")
+    if render_stride is not None:
+        print(f"Render stride: every {render_stride} control steps")
 
     base_env.set_nstep(sim_substeps)
 
@@ -92,65 +122,71 @@ def rollout_runner(
     if render:
         base_env.render(debug=True)
     obs, _ = env.reset()
-    compressors = {key: JpegXl(level=99, numthreads=1) if value.ndim == 4 else "disk" for key, value in obs.items()}
 
-    next_control_step = time.time()
-    next_render_sync = next_control_step
-    episode = list()
+    selected_keys = [k for k in obs.keys() if (obs_to_record_list is None or k in obs_to_record_list)]
+    episode = {k: [] for k in selected_keys}
+    episode["action"] = []
+    episode["action.robot0_joints_pos"] = []
+
+    step_idx = 0
+    t0 = time.perf_counter()
+    last_warn = t0
+
     try:
         while True:
-            control_loop_start = time.time()
+            target_time = t0 + step_idx * actual_control_dt
+
             actions = policy(obs)
             next_obs, reward, terminated, truncated, info = env.step(actions)
 
-            if render:
-                if control_loop_start >= next_render_sync:
-                    base_env.render(debug=True)
-                    while next_render_sync < control_loop_start:
-                        next_render_sync += 1.0 / render_frequency
+            if render and render_stride is not None and (step_idx % render_stride == 0):
+                base_env.render(debug=True)
 
-            next_control_step += actual_control_dt
             if real_time:
-                sleep_time = next_control_step - time.time()
+                now = time.perf_counter()
+                sleep_time = target_time - now
                 if sleep_time > 0:
                     time.sleep(sleep_time)
                 else:
-                    print(f"Control loop took too long: {abs(sleep_time):.4f} seconds")
+                    if (now - last_warn) > 2.0:
+                        print(f"Control loop took too long: {abs(sleep_time):.4f} seconds")
+                        last_warn = now
 
             if terminated or truncated:
+                if record and episode["action"]:
+                    data_dict = {k: np.stack(v, axis=0) for k, v in episode.items()}
+                    compressors = _build_compressors_from_episode(data_dict)
+                    replay_buffer.add_episode(data_dict, compressors=compressors)
 
-                if record:
-                    data_dict = dict()
-                    if episode:
-                        for key in episode[0].keys():
-                            data_dict[key] = np.stack([x[key] for x in episode])
-                        replay_buffer.add_episode(data_dict, compressors=compressors)
+                episode = {k: [] for k in selected_keys}
+                episode["action"] = []
+                episode["action.robot0_joints_pos"] = []
 
-                episode = list()
-
-                next_control_step = time.time()
-                next_render_sync = next_control_step
-
-                obs, info = env.reset()
+                obs, _ = env.reset()
                 policy.reset()
 
                 if "exit" in info:
                     print("Environment requested exit, ending the run now.")
                     break
 
+                step_idx = 0
+                t0 = time.perf_counter()
+                last_warn = t0
                 continue
 
-            episode.append(
-                {
-                    "action": actions,
-                    "action.robot0_joints_pos": actions,
-                }
-            )
-            for key in obs:
-                if obs_to_record is None or key in obs_to_record:
-                    episode[-1][key] = obs[key].copy()
+            episode["action"].append(np.array(actions, dtype=np.float32))
+            episode["action.robot0_joints_pos"].append(np.array(actions, dtype=np.float32))
+            for k in selected_keys:
+                v = obs[k]
+                # Copy only images (uint8); numeric states can be viewed (but copy is safest if env reuses buffers)
+                if isinstance(v, np.ndarray) and v.dtype == np.uint8:
+                    episode[k].append(v.copy())
+                else:
+                    episode[k].append(np.array(v, copy=True))
 
             obs = next_obs
+            step_idx += 1
+
     except KeyboardInterrupt:
         print("Shutting down.")
     finally:
