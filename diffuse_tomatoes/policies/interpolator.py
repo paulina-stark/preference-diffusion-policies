@@ -73,6 +73,6 @@ class LinearInterpolator:
         if real_index >= self._num_waypoints - 1:
             return self._trajectory[-1]
 
-        alpha = intermediate_index * self._inv_action_skip
+        alpha = intermediate_index * self._inverse_action_skip
 
         return (1 - alpha) * self._trajectory[real_index] + alpha * self._trajectory[real_index + 1]

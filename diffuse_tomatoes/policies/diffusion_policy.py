@@ -64,6 +64,8 @@ class DiffusionPolicy(torch.nn.Module):
 
         self._buffer_size = (self._obs_horizon - 1) * self._down_sample_steps + 1
         self._observation_buffer = deque(maxlen=self._buffer_size)
+        # For obs_horizon=2, down_sample=3, buffer_size=4: indices are [0, 3]
+        # deque[0] is oldest, deque[3] is newest (most recent)
         self._obs_indices = list(range(0, self._buffer_size, self._down_sample_steps))
 
         self._trajectory_stitcher = TrajectoryStitcher(stitching_offset=stitching_offset)
@@ -122,14 +124,11 @@ class DiffusionPolicy(torch.nn.Module):
 
         if len(self._observation_buffer) < self._buffer_size:
             # Not enough observations to make a prediction
-            action = np.zeros(self._policy.action_dim, dtype=np.float32)
-            action[..., -1] = self._default_gripper_value
+            action = observations["state.robot0_joints_pos"].copy()
             return action
 
         if self._num_steps_rolled_out >= 1 and (self._num_steps_rolled_out // self._down_sample_steps < self._num_steps_to_roll_out):
             # If we have not rolled out enough steps, use the last action
-            if self._interpolator is None:
-                self._interpolator = LinearInterpolator(self._last_action, self._down_sample_steps)
             action = self._interpolator.interpolate(self._num_steps_rolled_out)
             self._num_steps_rolled_out += 1
             return action.cpu().numpy()
@@ -161,9 +160,12 @@ class DiffusionPolicy(torch.nn.Module):
             )
 
             if self._action_pose_representation == "relative":
-                action = action + robot_pos
+                # action is relative, add current robot position to get absolute positions
+                action = action + robot_pos.unsqueeze(0)
             elif self._action_pose_representation == "relative_head":
-                action[..., :-1] = action[..., :-1] + robot_pos[..., :-1]
+                # action is relative for first 6 joints, absolute for gripper
+                # Add current robot position to first 6 joints for all timesteps
+                action[:, :-1] = action[:, :-1] + robot_pos[:-1].unsqueeze(0)
 
             if self._cold_start:
                 self._last_action = action
@@ -173,10 +175,10 @@ class DiffusionPolicy(torch.nn.Module):
                     self._last_action, action, self._num_steps_rolled_out // self._down_sample_steps
                 )
 
-        self._interpolator = None
+        self._interpolator = LinearInterpolator(self._last_action, self._down_sample_steps)
 
         self._num_steps_rolled_out = 1
-        return self._last_action[0].cpu().numpy()
+        return self._interpolator.interpolate(0).cpu().numpy()
 
     def reset(self) -> None:
         """Resets the policy state, if applicable."""
