@@ -213,6 +213,20 @@ class Z1BaseEnv(gym.Env):
             return self._branch6_kinematic_attachment
         return None
 
+    def get_all_attachments(self) -> dict[str, kinematic_attachment.KinematicAttachment]:
+        """Get all kinematic attachment objects.
+
+        Returns: A dictionary mapping branch names to their kinematic attachment objects.
+        """
+        return {
+            "branch1": self._branch1_kinematic_attachment,
+            "branch2": self._branch2_kinematic_attachment,
+            "branch3": self._branch3_kinematic_attachment,
+            "branch4": self._branch4_kinematic_attachment,
+            "branch5": self._branch5_kinematic_attachment,
+            "branch6": self._branch6_kinematic_attachment,
+        }
+
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
 
@@ -224,7 +238,7 @@ class Z1BaseEnv(gym.Env):
             A tuple of initial observations and an info dictionary.
         """
         self._episode_id += 1
-        print("Starting episode", self._episode_id)
+        print(f"Starting episode {self._episode_id+1}/{self._num_episodes}.")
         options = {} if options is None else options
         super().reset(seed=seed, options=options)
 

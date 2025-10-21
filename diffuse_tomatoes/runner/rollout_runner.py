@@ -1,5 +1,6 @@
 """This script runs a policy in a specified environment, allowing for real-time control and rendering."""
 
+import json
 import os
 import time
 from importlib import import_module
@@ -15,6 +16,7 @@ from gymnasium.wrappers import TimeLimit
 from gymnasium.wrappers.rendering import RecordVideo
 
 from diffuse_tomatoes.policies.base_policy import BasePolicy
+from diffuse_tomatoes.runner import event_tracker
 
 register_codecs()
 
@@ -58,6 +60,8 @@ def rollout_runner(
     real_time: bool = True,
     record_video: bool = False,
     time_limit_s: float | None = 15.0,
+    run_benchmark: bool = False,
+    benchmark_results_path: str | None = None,
 ):
     """Runs a policy in a specified environment, allowing for real-time control and rendering.
 
@@ -76,6 +80,8 @@ def rollout_runner(
         real_time: If True, the control loop will run in real-time. If False, it will run as fast as possible.
         record_video: If True, record video.
         time_limit_s: If not None, limit the time (in seconds) an episode runs until reset to the specified value.
+        run_benchmark: If True, run benchmark episodes instead of continuous rollouts.
+        benchmark_results_path: If running benchmark, path to save results.
     """
     policy_module, policy_class = policy_class.rsplit(":", 1)
     policy_config = yaml.safe_load(policy_config)
@@ -99,7 +105,7 @@ def rollout_runner(
 
     env = base_env
     if record_video:
-        env = RecordVideo(env, video_folder=".")
+        env = RecordVideo(env, video_folder=".", episode_trigger=lambda x: True)
     if time_limit_s is not None:
         max_episode_steps = int(time_limit_s * actual_control_frequency)
         env = TimeLimit(env, max_episode_steps=max_episode_steps)
@@ -122,6 +128,8 @@ def rollout_runner(
     if render:
         base_env.render(debug=True)
     obs, _ = env.reset()
+
+    tracker = event_tracker.BenchmarkTracker(env, run_benchmark=run_benchmark)
 
     selected_keys = [k for k in obs.keys() if (obs_to_record_list is None or k in obs_to_record_list)]
     episode = {k: [] for k in selected_keys}
@@ -152,6 +160,8 @@ def rollout_runner(
                         print(f"Control loop took too long: {abs(sleep_time):.4f} seconds")
                         last_warn = now
 
+            tracker.update()
+
             if terminated or truncated:
                 if record and episode["action"]:
                     data_dict = {k: np.stack(v, axis=0) for k, v in episode.items()}
@@ -162,8 +172,10 @@ def rollout_runner(
                 episode["action"] = []
                 episode["action.robot0_joints_pos"] = []
 
-                obs, _ = env.reset()
+                obs, info = env.reset()
                 policy.reset()
+
+                tracker.finalize_benchmark()
 
                 if "exit" in info:
                     print("Environment requested exit, ending the run now.")
@@ -190,6 +202,11 @@ def rollout_runner(
     except KeyboardInterrupt:
         print("Shutting down.")
     finally:
+        if run_benchmark and benchmark_results_path is not None:
+            os.makedirs(Path(benchmark_results_path).parent, exist_ok=True)
+            with open(benchmark_results_path, "w") as f:
+                json.dump(tracker.get_results(), f, indent=2)
+            print(f"Benchmark results saved to {benchmark_results_path}")
         if record:
             print("Saving recorded rollouts...")
             os.makedirs(Path(output_path).parent, exist_ok=True)

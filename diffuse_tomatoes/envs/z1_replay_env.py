@@ -17,7 +17,15 @@ numcodecs.register_codec(Jpegxl)
 class Z1ReplayEnv(Z1BaseEnv):
     """A class that provides a MuJoCo environment for replaying recorded trajectories."""
 
-    def __init__(self, zarr_file_path: str, nstep: int = 1, render_mode: str | None = None, timestamp_speedup_factor: float = 1.0, normalize_timestamps: bool = True):
+    def __init__(
+        self,
+        zarr_file_path: str,
+        nstep: int = 1,
+        render_mode: str | None = None,
+        timestamp_speedup_factor: float = 1.0,
+        normalize_timestamps: bool = True,
+        num_episodes: int | None = None,
+    ):
         """Initialize the replay environment with a trajectory file.
 
         Args:
@@ -26,6 +34,7 @@ class Z1ReplayEnv(Z1BaseEnv):
             render_mode: The render mode to use for the environment.
             timestamp_speedup_factor: A factor to speed up (>1) or slow down (<1) the playback of the recorded trajectories.
             normalize_timestamps: If True, the timestamps are normalized to start at 0 for each episode.
+            num_episodes: The number of episodes to load from the zarr file. If None, all episodes are loaded.
         """
         super().__init__(nstep=nstep, render_mode=render_mode)
 
@@ -48,8 +57,11 @@ class Z1ReplayEnv(Z1BaseEnv):
 
         self._harvesting_success_episode_ids = []
 
-        self._num_episodes = max(raw_action_data.keys())
-        print("Loaded replay data for", self._num_episodes + 1, "episodes.")
+        if num_episodes is not None and num_episodes <= max(raw_action_data.keys()):
+            self._num_episodes = num_episodes
+        else:
+            self._num_episodes = max(raw_action_data.keys())
+            print("Loaded replay data for", self._num_episodes + 1, "episodes.")
 
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
@@ -145,9 +157,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         return index
 
     @staticmethod
-    def _get_current_action(
-        action_data: np.ndarray, timestamps: np.ndarray, current_timestamp: float
-    ) -> np.ndarray:
+    def _get_current_action(action_data: np.ndarray, timestamps: np.ndarray, current_timestamp: float) -> np.ndarray:
         index = Z1ReplayEnv._find_nearest(timestamps, current_timestamp)
         return action_data[index].copy()
 

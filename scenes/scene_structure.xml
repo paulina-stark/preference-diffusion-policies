@@ -10,7 +10,7 @@
 
     <!-- Table -->
     <body name="table" pos="0 0 -0.025">
-      <geom type="box" size="0.6 0.6 0.015" pos="0 0 0.015" rgba="0.4 0.25 0.1 1" mass="5" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
+      <geom type="box" size="0.6 0.6 0.015" pos="0 0 0.015" rgba="0.4 0.25 0.1 1" mass="5" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3" name="table_plate"/>
       <geom type="box" size="0.025 0.025 0.35" pos=" 0.55  0.55 -0.35" rgba="0.3 0.2 0.1 1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
       <geom type="box" size="0.025 0.025 0.35" pos="-0.55  0.55 -0.35" rgba="0.3 0.2 0.1 1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
       <geom type="box" size="0.025 0.025 0.35" pos=" 0.55 -0.55 -0.35" rgba="0.3 0.2 0.1 1" solref="0.008 1" solimp="0.9 0.95 0.001" condim="3"/>
