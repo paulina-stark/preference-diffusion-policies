@@ -324,6 +324,106 @@ class Z1BaseEnv(gym.Env):
 
             traceback.print_exc()
 
+    def get_all_attachments(self) -> dict[str, kinematic_attachment.KinematicAttachment]:
+        """Get all kinematic attachment objects.
+
+        Returns: A dictionary mapping branch names to their kinematic attachment objects.
+        """
+        return {
+            "branch1": self._branch1_kinematic_attachment,
+            "branch2": self._branch2_kinematic_attachment,
+            "branch3": self._branch3_kinematic_attachment,
+            "branch4": self._branch4_kinematic_attachment,
+            "branch5": self._branch5_kinematic_attachment,
+            "branch6": self._branch6_kinematic_attachment,
+        }
+
+    def _update_visual_elements(self):
+        """Randomize materials, checker sizes, lighting for domain randomization.
+
+        This modifies material RGBA values, switches between checker/solid textures,
+        randomizes checker sizes via texrepeat, and adjusts lighting parameters.
+        """
+        # 70% chance of checker, 30% chance of solid
+        use_checker_floor = np.random.rand() < 0.7
+        use_checker_walls = np.random.rand() < 0.7
+
+        # Choose material type (separate materials for floor and walls)
+        floor_mat_name = "mat_floor_checker" if use_checker_floor else "mat_floor_solid"
+        wall_mat_name = "mat_wall_checker" if use_checker_walls else "mat_wall_solid"
+
+        # Fixed texrepeat for consistent checker size
+        floor_texrepeat = np.array([3.0, 3.0])
+        wall_texrepeat = np.array([3.0, 3.0])
+
+        # Randomize floor and wall material colors (range 0.3 to 1.0 to avoid too dark)
+        floor_color = np.random.uniform(0.3, 1.0, size=3)
+        wall_color = np.random.uniform(0.3, 1.0, size=3)
+
+        # Randomize light properties
+        # Hue: Random color with some intensity variation
+        light_hue = np.random.uniform(0.3, 1.0, size=3)
+
+        # Intensity: Scale the diffuse component (range 0.3 to 0.7)
+        light_intensity = np.random.uniform(0.3, 0.7)
+        light_diffuse = light_hue * light_intensity
+
+        # Position: Randomize within reasonable bounds
+        # Original: pos="-0.3 -1 1"
+        light_x = np.random.uniform(-0.6, 0.0)
+        light_y = np.random.uniform(-1.5, -0.5)
+        light_z = np.random.uniform(0.8, 1.2)
+
+        print(f"Floor: {floor_mat_name} (texrepeat={floor_texrepeat}) with color {floor_color}")
+        print(f"Walls: {wall_mat_name} (texrepeat={wall_texrepeat}) with color {wall_color}")
+        print(
+            f"Light: pos=[{light_x:.2f}, {light_y:.2f}, {light_z:.2f}], diffuse={light_diffuse}, intensity={light_intensity:.2f}"
+        )
+
+        # Update the geoms to use the selected materials
+        try:
+            # Get material IDs
+            floor_mat_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_MATERIAL, floor_mat_name)
+            wall_mat_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_MATERIAL, wall_mat_name)
+
+            # Update floor geom material and texrepeat
+            floor_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+            if floor_geom_id >= 0 and floor_mat_id >= 0:
+                self.model.geom_matid[floor_geom_id] = floor_mat_id
+                # Set material color
+                self.model.mat_rgba[floor_mat_id, :3] = floor_color
+                self.model.mat_rgba[floor_mat_id, 3] = 1.0
+                # Set texrepeat for this material
+                self.model.mat_texrepeat[floor_mat_id] = floor_texrepeat
+
+            # Update wall geoms material and texrepeat (there are 4 walls)
+            wall_geom_names = ["wall_front", "wall_back", "wall_right", "wall_left"]
+
+            for wall_name in wall_geom_names:
+                wall_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, wall_name)
+                if wall_geom_id >= 0 and wall_mat_id >= 0:
+                    self.model.geom_matid[wall_geom_id] = wall_mat_id
+
+            # Set wall material color and texrepeat
+            if wall_mat_id >= 0:
+                self.model.mat_rgba[wall_mat_id, :3] = wall_color
+                self.model.mat_rgba[wall_mat_id, 3] = 1.0
+                self.model.mat_texrepeat[wall_mat_id] = wall_texrepeat
+
+            # Update light properties
+            light_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_LIGHT, "point_light")
+            if light_id >= 0:
+                # Update light position
+                self.model.light_pos[light_id] = [light_x, light_y, light_z]
+                # Update light diffuse color (intensity)
+                self.model.light_diffuse[light_id] = light_diffuse
+
+        except Exception as e:
+            print(f"Error updating visual elements: {e}")
+            import traceback
+
+            traceback.print_exc()
+
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
 
