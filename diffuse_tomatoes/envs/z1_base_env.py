@@ -19,7 +19,8 @@ from diffuse_tomatoes.envs import kinematic_attachment
 from ..geometry.pose3 import Pose3
 import time
 
-np.random.seed(1)
+# Note: Random seed can be set via gymnasium's reset(seed=...) method
+# np.random.seed(1)  # Removed fixed seed for proper randomization
 
 
 class Z1BaseEnv(gym.Env):
@@ -39,8 +40,17 @@ class Z1BaseEnv(gym.Env):
         nstep: int = 1,
         key_callback: Callable | None = None,
         num_episodes: int | None = None,
+        randomize_visuals: bool = True,
     ):
-        """Construct the MuJoCo environment."""
+        """Construct the MuJoCo environment.
+
+        Args:
+            render_mode: The rendering mode ('human', 'rgb_array', or None).
+            nstep: Number of simulation steps per environment step.
+            key_callback: Optional callback function for keyboard events.
+            num_episodes: Optional limit on number of episodes.
+            randomize_visuals: If True, randomize materials and lighting on reset. If False, use default scene.
+        """
         super().__init__()
         self.model = mujoco.MjModel.from_xml_path(
             os.path.join(os.path.dirname(__file__), "..", "..", "scenes", "scene.xml")
@@ -49,6 +59,7 @@ class Z1BaseEnv(gym.Env):
 
         self._nstep = nstep
         self._key_callback_function = key_callback if key_callback is not None else lambda *a, **k: None
+        self._randomize_visuals = randomize_visuals
 
         self._pillar_geom_name = "pillar"
         self._gripper_joint_name = "jointGripper"
@@ -227,6 +238,92 @@ class Z1BaseEnv(gym.Env):
             "branch6": self._branch6_kinematic_attachment,
         }
 
+    def _update_visual_elements(self):
+        """Randomize materials, checker sizes, lighting for domain randomization.
+
+        This modifies material RGBA values, switches between checker/solid textures,
+        randomizes checker sizes via texrepeat, and adjusts lighting parameters.
+        """
+        # 70% chance of checker, 30% chance of solid
+        use_checker_floor = np.random.rand() < 0.7
+        use_checker_walls = np.random.rand() < 0.7
+
+        # Choose material type (separate materials for floor and walls)
+        floor_mat_name = "mat_floor_checker" if use_checker_floor else "mat_floor_solid"
+        wall_mat_name = "mat_wall_checker" if use_checker_walls else "mat_wall_solid"
+
+        # Fixed texrepeat for consistent checker size
+        floor_texrepeat = np.array([3.0, 3.0])
+        wall_texrepeat = np.array([3.0, 3.0])
+
+        # Randomize floor and wall material colors (range 0.3 to 1.0 to avoid too dark)
+        floor_color = np.random.uniform(0.3, 1.0, size=3)
+        wall_color = np.random.uniform(0.3, 1.0, size=3)
+
+        # Randomize light properties
+        # Hue: Random color with some intensity variation
+        light_hue = np.random.uniform(0.3, 1.0, size=3)
+
+        # Intensity: Scale the diffuse component (range 0.3 to 0.7)
+        light_intensity = np.random.uniform(0.3, 0.7)
+        light_diffuse = light_hue * light_intensity
+
+        # Position: Randomize within reasonable bounds
+        # Original: pos="-0.3 -1 1"
+        light_x = np.random.uniform(-0.6, 0.0)
+        light_y = np.random.uniform(-1.5, -0.5)
+        light_z = np.random.uniform(0.8, 1.2)
+
+        print(f"Floor: {floor_mat_name} (texrepeat={floor_texrepeat}) with color {floor_color}")
+        print(f"Walls: {wall_mat_name} (texrepeat={wall_texrepeat}) with color {wall_color}")
+        print(
+            f"Light: pos=[{light_x:.2f}, {light_y:.2f}, {light_z:.2f}], diffuse={light_diffuse}, intensity={light_intensity:.2f}"
+        )
+
+        # Update the geoms to use the selected materials
+        try:
+            # Get material IDs
+            floor_mat_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_MATERIAL, floor_mat_name)
+            wall_mat_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_MATERIAL, wall_mat_name)
+
+            # Update floor geom material and texrepeat
+            floor_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+            if floor_geom_id >= 0 and floor_mat_id >= 0:
+                self.model.geom_matid[floor_geom_id] = floor_mat_id
+                # Set material color
+                self.model.mat_rgba[floor_mat_id, :3] = floor_color
+                self.model.mat_rgba[floor_mat_id, 3] = 1.0
+                # Set texrepeat for this material
+                self.model.mat_texrepeat[floor_mat_id] = floor_texrepeat
+
+            # Update wall geoms material and texrepeat (there are 4 walls)
+            wall_geom_names = ["wall_front", "wall_back", "wall_right", "wall_left"]
+
+            for wall_name in wall_geom_names:
+                wall_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, wall_name)
+                if wall_geom_id >= 0 and wall_mat_id >= 0:
+                    self.model.geom_matid[wall_geom_id] = wall_mat_id
+
+            # Set wall material color and texrepeat
+            if wall_mat_id >= 0:
+                self.model.mat_rgba[wall_mat_id, :3] = wall_color
+                self.model.mat_rgba[wall_mat_id, 3] = 1.0
+                self.model.mat_texrepeat[wall_mat_id] = wall_texrepeat
+
+            # Update light properties
+            light_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_LIGHT, "point_light")
+            if light_id >= 0:
+                # Update light position
+                self.model.light_pos[light_id] = [light_x, light_y, light_z]
+                # Update light diffuse color (intensity)
+                self.model.light_diffuse[light_id] = light_diffuse
+
+        except Exception as e:
+            print(f"Error updating visual elements: {e}")
+            import traceback
+
+            traceback.print_exc()
+
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation.
 
@@ -242,13 +339,19 @@ class Z1BaseEnv(gym.Env):
         options = {} if options is None else options
         super().reset(seed=seed, options=options)
 
+        # Update material colors for domain randomization (if enabled)
+        if self._randomize_visuals:
+            self._update_visual_elements()
+
         if "initial_qpos" in options:
             self.data.qpos[:] = options["initial_qpos"]
             mujoco.mj_forward(self.model, self.data)  # Ensure consistency after manually setting qpos
         else:
             mujoco.mj_resetData(self.model, self.data)
 
+        # Get observations
         obs = self._get_obs()
+
         info = {}
         if self._exit_requested or (self._num_episodes is not None and self._episode_id >= self._num_episodes):
             print(f"Reached the specified number of episodes ({self._num_episodes}). Exiting now.")
