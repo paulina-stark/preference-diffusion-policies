@@ -443,11 +443,22 @@ class Z1BaseEnv(gym.Env):
         if self._randomize_visuals:
             self._update_visual_elements()
 
+        mujoco.mj_resetData(self.model, self.data)
+
+        # Set initial joint positions
         if "initial_qpos" in options:
+            # Use provided initial pose
             self.data.qpos[:] = options["initial_qpos"]
-            mujoco.mj_forward(self.model, self.data)  # Ensure consistency after manually setting qpos
         else:
-            mujoco.mj_resetData(self.model, self.data)
+            # Use average starting pose from recordings (calculated from 84 episodes)
+            average_start_pose = np.array(
+                [0.01946785, 0.02326179, -0.33503519, 0.31276834, -0.08007984, 1.47228944 - (np.pi / 2.0), 0.00748223]
+            )
+            # Apply to robot joint positions (assuming first 7 qpos are robot joints)
+            if len(self.data.qpos) >= 7:
+                self.data.qpos[:7] = average_start_pose
+
+        mujoco.mj_forward(self.model, self.data)  # Ensure consistency after setting qpos
 
         # Get observations
         obs = self._get_obs()

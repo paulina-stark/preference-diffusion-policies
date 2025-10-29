@@ -12,9 +12,16 @@ from .z1_base_env import Z1BaseEnv
 class Z1TeleopEnv(Z1BaseEnv):
     """A class that provides a MuJoCo environment to teleoperate the simulated arm."""
 
-    def __init__(self, nstep: int = 1, render_mode: str | None = None):
+    def __init__(
+        self,
+        nstep: int = 1,
+        render_mode: str | None = None,
+        num_episodes: int | None = None,
+    ):
         """Construct the MuJoCo environment."""
-        super().__init__(nstep=nstep, render_mode=render_mode, key_callback=self._key_callback)
+        super().__init__(
+            nstep=nstep, render_mode=render_mode, key_callback=self._key_callback, num_episodes=num_episodes
+        )
         self._recording = False
         self._reset_request_reported = False
 
