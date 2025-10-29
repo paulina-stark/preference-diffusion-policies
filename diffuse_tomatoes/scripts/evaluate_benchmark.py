@@ -40,7 +40,7 @@ def evaluate_data(data: list[dict], file_name: str) -> None:
     click.echo(f"  Wrong peduncle grasped: {wrong_grasps / total * 100:.2f}% ({wrong_grasps}/{total})")
     click.echo(f"  (Overlaps: both target and wrong peduncle grasped in {overlaps} cases)\n")
     click.echo(f"  Peduncle placed in crate: {crate_success / total * 100:.2f}% ({crate_success}/{total})")
-    click.echo(f"  (Of the {target_grasps} correct grasps, {correct_success} led to successful placement)")
+    click.echo(f"  (Out of the {target_grasps} correct grasps, {correct_success} led to successful placement)")
     click.echo("-" * 40)
 
 

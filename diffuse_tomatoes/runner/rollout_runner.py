@@ -204,7 +204,8 @@ def rollout_runner(
     finally:
         if run_benchmark and benchmark_results_path is not None:
             os.makedirs(Path(benchmark_results_path).parent, exist_ok=True)
-            with open(benchmark_results_path, "w") as f:
+            results_file = os.path.join(benchmark_results_path, "results.json")
+            with open(results_file, "w") as f:
                 json.dump(tracker.get_results(), f, indent=2)
             print(f"Benchmark results saved to {benchmark_results_path}")
         if record:

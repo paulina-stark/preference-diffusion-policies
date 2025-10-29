@@ -70,8 +70,14 @@ class BenchmarkTracker:
             run_benchmark: Whether to run the benchmark tracking.
         """
         self._env = env
-        self._model: mujoco.MjModel = env.env.model
-        self._data: mujoco.MjData = env.env.data
+
+        # Unwrap the environment to get to the base environment (handles RecordVideo wrapper)
+        base_env = env
+        while hasattr(base_env, "env"):
+            base_env = base_env.env
+
+        self._model: mujoco.MjModel = base_env.model
+        self._data: mujoco.MjData = base_env.data
 
         self._results = results if results is not None else []
         self._run_benchmark = run_benchmark
@@ -82,7 +88,8 @@ class BenchmarkTracker:
         self._other_branches = other_branches
         self._box_bottom_plate_geom_name = box_bottom_plate_geom_name
         self._table_plate_geom_name = table_plate_geom_name
-        self._kinematic_attachments = env.env.get_all_attachments()
+        self._base_env = base_env
+        self._kinematic_attachments = base_env.get_all_attachments()
 
         self._state = state if state is not None else self._default_state()
 
@@ -120,7 +127,7 @@ class BenchmarkTracker:
 
         # 2. Check if the gripper is closed.
         if self._state["start_movement"] and not self._state["gripper_closed"]:
-            if not _gripper_open(model, data, self._env.env._gripper_joint_name):
+            if not _gripper_open(model, data, self._base_env._gripper_joint_name):
                 self._state["gripper_closed"] = True
                 print("Gripper closed.")
 
@@ -140,7 +147,7 @@ class BenchmarkTracker:
         # 4. Check if target peduncle is dropped or put in crate.
         if (
             self._state["contact_target_peduncle"]
-            and _gripper_open(model, data, self._env.env._gripper_joint_name)
+            and _gripper_open(model, data, self._base_env._gripper_joint_name)
             and not self._state["peduncle_dropped"]
             and not self._state["peduncle_in_crate"]
         ):
