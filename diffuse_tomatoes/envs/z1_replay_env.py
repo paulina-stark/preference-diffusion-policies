@@ -6,7 +6,7 @@ import numpy as np
 from imagecodecs.numcodecs import Jpegxl
 from scipy.spatial.transform import Rotation
 
-from external.diffusion_policy.diffusion_policy.common.replay_buffer import ReplayBuffer
+from diffusion_policy.common.replay_buffer import ReplayBuffer
 
 from ..geometry.pose3 import Pose3
 from .z1_base_env import Z1BaseEnv

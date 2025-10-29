@@ -7,7 +7,6 @@ requires-python = ">=3.12"
 
 # Project dependencies
 dependencies = [
-    "diffusion_policy",
     "feetech-servo-sdk",
     "gymnasium[mujoco]",
     "gymnasium[other]",
@@ -15,6 +14,7 @@ dependencies = [
     "mujoco",
     "numcodecs==0.12.1",
     "numpy",
+    "polybot-root",
     "scipy",
     "zarr==2.16.1",
     "cluster-utils",
@@ -50,4 +50,4 @@ select = ["D", "I"]
 convention = "google"
 
 [tool.uv.sources]
-diffusion_policy = { path = "./external/diffusion_policy", editable = true }
+polybot-root = { path = "./external/polybot", editable = true }
