@@ -1,0 +1,3 @@
+[submodule "external/polybot"]
+	path = external/polybot
+	url = git@github.com:polybot-dev/polybot-legacy.git
