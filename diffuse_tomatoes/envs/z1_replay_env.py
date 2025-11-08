@@ -25,6 +25,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         timestamp_speedup_factor: float = 1.0,
         normalize_timestamps: bool = True,
         num_episodes: int | None = None,
+        randomize_visuals: bool = False,
     ):
         """Initialize the replay environment with a trajectory file.
 
@@ -36,7 +37,7 @@ class Z1ReplayEnv(Z1BaseEnv):
             normalize_timestamps: If True, the timestamps are normalized to start at 0 for each episode.
             num_episodes: The number of episodes to load from the zarr file. If None, all episodes are loaded.
         """
-        super().__init__(nstep=nstep, render_mode=render_mode)
+        super().__init__(nstep=nstep, render_mode=render_mode, randomize_visuals=randomize_visuals)
 
         raw_action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
