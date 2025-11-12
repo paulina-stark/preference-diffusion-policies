@@ -17,10 +17,15 @@ class Z1TeleopEnv(Z1BaseEnv):
         nstep: int = 1,
         render_mode: str | None = None,
         num_episodes: int | None = None,
+        randomize_visuals: bool = False,
     ):
         """Construct the MuJoCo environment."""
         super().__init__(
-            nstep=nstep, render_mode=render_mode, key_callback=self._key_callback, num_episodes=num_episodes
+            nstep=nstep,
+            render_mode=render_mode,
+            key_callback=self._key_callback,
+            num_episodes=num_episodes,
+            randomize_visuals=randomize_visuals,
         )
         self._recording = False
         self._reset_request_reported = False
