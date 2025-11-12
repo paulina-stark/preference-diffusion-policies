@@ -29,18 +29,30 @@ def evaluate_data(data: list[dict], file_name: str) -> None:
         click.echo("-" * 40)
         return
 
-    target_grasps = sum(d.get("contact_target_peduncle", False) for d in data)
-    wrong_grasps = sum(d.get("contact_other_peduncle", False) for d in data)
-    overlaps = sum(d.get("contact_target_peduncle", False) and d.get("contact_other_peduncle", False) for d in data)
-    crate_success = sum(d.get("peduncle_in_crate", False) for d in data)
-    correct_success = sum(d.get("contact_target_peduncle", False) and d.get("peduncle_in_crate", False) for d in data)
+    # Track indices for each event
+    target_grasps_indices = [i for i, d in enumerate(data) if d.get("contact_target_peduncle", False)]
+    wrong_grasps_indices = [i for i, d in enumerate(data) if d.get("contact_other_peduncle", False)]
+    overlaps_indices = [i for i, d in enumerate(data) if d.get("contact_target_peduncle", False) and d.get("contact_other_peduncle", False)]
+    crate_success_indices = [i for i, d in enumerate(data) if d.get("peduncle_in_crate", False)]
+    correct_success_indices = [i for i, d in enumerate(data) if d.get("contact_target_peduncle", False) and d.get("peduncle_in_crate", False)]
+
+    target_grasps = len(target_grasps_indices)
+    wrong_grasps = len(wrong_grasps_indices)
+    overlaps = len(overlaps_indices)
+    crate_success = len(crate_success_indices)
+    correct_success = len(correct_success_indices)
 
     click.echo(f"\nResults for {file_name}:")
     click.echo(f"  Target peduncle grasped: {target_grasps / total * 100:.2f}% ({target_grasps}/{total})")
+    click.echo(f"    Benchmarks: {target_grasps_indices}")
     click.echo(f"  Wrong peduncle grasped: {wrong_grasps / total * 100:.2f}% ({wrong_grasps}/{total})")
-    click.echo(f"  (Overlaps: both target and wrong peduncle grasped in {overlaps} cases)\n")
+    click.echo(f"    Benchmarks: {wrong_grasps_indices}")
+    click.echo(f"  (Overlaps: both target and wrong peduncle grasped in {overlaps} cases)")
+    click.echo(f"    Benchmarks: {overlaps_indices}\n")
     click.echo(f"  Peduncle placed in crate: {crate_success / total * 100:.2f}% ({crate_success}/{total})")
+    click.echo(f"    Benchmarks: {crate_success_indices}")
     click.echo(f"  (Out of the {target_grasps} correct grasps, {correct_success} led to successful placement)")
+    click.echo(f"    Benchmarks: {correct_success_indices}")
     click.echo("-" * 40)
 
 
