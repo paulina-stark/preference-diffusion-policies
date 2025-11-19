@@ -41,7 +41,7 @@ def _build_compressors_from_episode(data_dict: dict) -> dict:
     threads = max(1, (os.cpu_count() or 2) // 2)
     comp = {}
     for k, v in data_dict.items():
-        comp[k] = JpegXl(level=99, numthreads=threads) if _is_image_array(v) else "disk"
+        comp[k] = "disk"
     return comp
 
 
@@ -62,6 +62,8 @@ def rollout_runner(
     time_limit_s: float | None = 15.0,
     run_benchmark: bool = False,
     benchmark_results_path: str | None = None,
+    split_by_success: bool = False,
+    split_output_dir: str | None = None,
 ):
     """Runs a policy in a specified environment, allowing for real-time control and rendering.
 
@@ -82,6 +84,8 @@ def rollout_runner(
         time_limit_s: If not None, limit the time (in seconds) an episode runs until reset to the specified value.
         run_benchmark: If True, run benchmark episodes instead of continuous rollouts.
         benchmark_results_path: If running benchmark, path to save results.
+        split_by_success: If True, split recorded episodes into successful and failed datasets.
+        split_output_dir: Directory to save split datasets (creates successful.zarr.zip and failed.zarr.zip).
     """
     policy_module, policy_class = policy_class.rsplit(":", 1)
     policy_config = yaml.safe_load(policy_config)
@@ -120,7 +124,13 @@ def rollout_runner(
 
     base_env.set_nstep(sim_substeps)
 
-    if record:
+    if split_by_success:
+        assert split_output_dir, "split_output_dir must be specified when split_by_success is True."
+        record = True  # Enable recording when splitting
+        print(f"Recording rollouts with success splitting to {split_output_dir}")
+        successful_buffer = ReplayBuffer.create_empty_zarr(storage=zarr.MemoryStore())
+        failed_buffer = ReplayBuffer.create_empty_zarr(storage=zarr.MemoryStore())
+    elif record:
         assert output_path, "Output path must be specified for recording."
         print(f"Recording rollouts to {output_path}")
         replay_buffer = ReplayBuffer.create_empty_zarr(storage=zarr.MemoryStore())
@@ -129,7 +139,9 @@ def rollout_runner(
         base_env.render(debug=True)
     obs, _ = env.reset()
 
-    tracker = event_tracker.BenchmarkTracker(env, run_benchmark=run_benchmark)
+    # Enable event tracking if either benchmarking or splitting by success
+    track_events = run_benchmark or split_by_success
+    tracker = event_tracker.BenchmarkTracker(env, run_benchmark=track_events)
 
     selected_keys = [k for k in obs.keys() if (obs_to_record_list is None or k in obs_to_record_list)]
     episode = {k: [] for k in selected_keys}
@@ -166,7 +178,21 @@ def rollout_runner(
                 if record and episode["action"]:
                     data_dict = {k: np.stack(v, axis=0) for k, v in episode.items()}
                     compressors = _build_compressors_from_episode(data_dict)
-                    replay_buffer.add_episode(data_dict, compressors=compressors)
+
+                    if split_by_success:
+                        # Check success based on tracker state
+                        print("tracker state:", tracker._state)
+                        is_successful = (
+                            tracker._state["peduncle_in_crate"] and not tracker._state["contact_other_peduncle"]
+                        )
+                        if is_successful:
+                            successful_buffer.add_episode(data_dict, compressors=compressors)
+                            print("Episode saved to successful buffer.")
+                        else:
+                            failed_buffer.add_episode(data_dict, compressors=compressors)
+                            print("Episode saved to failed buffer.")
+                    else:
+                        replay_buffer.add_episode(data_dict, compressors=compressors)
 
                 episode = {k: [] for k in selected_keys}
                 episode["action"] = []
@@ -208,7 +234,27 @@ def rollout_runner(
             with open(results_file, "w") as f:
                 json.dump(tracker.get_results(), f, indent=2)
             print(f"Benchmark results saved to {benchmark_results_path}")
-        if record:
+        if split_by_success:
+            print("Saving split datasets...")
+            os.makedirs(split_output_dir, exist_ok=True)
+
+            successful_path = os.path.join(split_output_dir, "successful.zarr.zip")
+            failed_path = os.path.join(split_output_dir, "failed.zarr.zip")
+
+            if successful_buffer.n_episodes > 0:
+                with zarr.ZipStore(successful_path, mode="w") as zip_store:
+                    successful_buffer.save_to_store(store=zip_store)
+                print(f"Saved {successful_buffer.n_episodes} successful episodes to {successful_path}")
+            else:
+                print("No successful episodes to save.")
+
+            if failed_buffer.n_episodes > 0:
+                with zarr.ZipStore(failed_path, mode="w") as zip_store:
+                    failed_buffer.save_to_store(store=zip_store)
+                print(f"Saved {failed_buffer.n_episodes} failed episodes to {failed_path}")
+            else:
+                print("No failed episodes to save.")
+        elif record:
             print("Saving recorded rollouts...")
             os.makedirs(Path(output_path).parent, exist_ok=True)
             with zarr.ZipStore(output_path, mode="w") as zip_store:

@@ -43,6 +43,13 @@ from diffuse_tomatoes.runner.rollout_runner import rollout_runner
     "--run-benchmark", is_flag=True, default=False, help="Run benchmark episodes instead of continuous rollouts."
 )
 @click.option("--benchmark-results-path", type=str, default=None, help="Path to save benchmark results.")
+@click.option(
+    "--split-by-success",
+    is_flag=True,
+    default=False,
+    help="Split recorded episodes into successful and failed datasets.",
+)
+@click.option("--split-output-dir", type=str, default=None, help="Directory to save split datasets.")
 def _main(**args):
     """Run rollouts with the specified policy and environment."""
     rollout_runner(**args)
