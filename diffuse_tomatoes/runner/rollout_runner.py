@@ -192,7 +192,11 @@ def rollout_runner(
                             failed_buffer.add_episode(data_dict, compressors=compressors)
                             print("Episode saved to failed buffer.")
                     else:
-                        replay_buffer.add_episode(data_dict, compressors=compressors)
+                        is_successful = (
+                            tracker._state["peduncle_in_crate"] and not tracker._state["contact_other_peduncle"]
+                        )
+                        if is_successful:
+                            replay_buffer.add_episode(data_dict, compressors=compressors)
 
                 episode = {k: [] for k in selected_keys}
                 episode["action"] = []
