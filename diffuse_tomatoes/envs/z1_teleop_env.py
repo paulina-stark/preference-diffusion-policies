@@ -41,9 +41,9 @@ class Z1TeleopEnv(Z1BaseEnv):
             A tuple of initial observations and an info dictionary.
         """
         obs, info = super().reset(seed=seed, options=options)
-        x = float(np.random.uniform(low=0.2, high=0.65))
-        y = float(np.random.uniform(low=-0.3, high=0.3))
-        z = float(np.random.uniform(low=0, high=0.65))
+        x = float(np.random.uniform(low=0.35, high=0.50))
+        y = float(np.random.uniform(low=-0.15, high=0.15))
+        z = float(np.random.uniform(low=0.25, high=0.45))
         rx = float(np.random.uniform(low=-20, high=20))
         ry = float(np.random.uniform(low=-20, high=20))
         rz = float(np.random.uniform(low=-20, high=20))
