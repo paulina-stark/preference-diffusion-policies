@@ -450,9 +450,9 @@ class Z1BaseEnv(gym.Env):
             # Use provided initial pose
             self.data.qpos[:] = options["initial_qpos"]
         else:
-            # Use average starting pose from recordings (calculated from 84 episodes)
+            # Use average starting pose from recordings (calculated from 613 episodes of real-world demonstrations)
             average_start_pose = np.array(
-                [0.01946785, 0.02326179, -0.33503519, 0.31276834, -0.08007984, 1.47228944 - (np.pi / 2.0), 0.00748223]
+                [0.002557, 0.858116, -0.864121, 0.036445, 0.051037, -0.079962, 0.049898]
             )
             # Apply to robot joint positions (assuming first 7 qpos are robot joints)
             if len(self.data.qpos) >= 7:
