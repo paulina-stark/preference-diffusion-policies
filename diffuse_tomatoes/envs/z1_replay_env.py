@@ -150,16 +150,40 @@ class Z1ReplayEnv(Z1BaseEnv):
         super().close()
 
     @staticmethod
-    def _find_nearest(array: np.ndarray, value: float) -> int:
-        index = int(np.searchsorted(array, value, side="left"))
-        if index > 0 and (index == len(array) or abs(value - array[index - 1]) < abs(value - array[index])):
-            index -= 1
-        return index
-
-    @staticmethod
     def _get_current_action(action_data: np.ndarray, timestamps: np.ndarray, current_timestamp: float) -> np.ndarray:
-        index = Z1ReplayEnv._find_nearest(timestamps, current_timestamp)
-        return action_data[index].copy()
+        """Get action at current timestamp using linear interpolation.
+
+        This interpolates between recorded actions to ensure smooth action trajectories
+        and eliminate repeated action artifacts when simulation frequency exceeds recording frequency.
+
+        Args:
+            action_data: Array of recorded actions, shape (num_timesteps, num_joints)
+            timestamps: Array of timestamps corresponding to actions
+            current_timestamp: Current simulation time
+
+        Returns:
+            Interpolated action at current_timestamp
+        """
+        # Handle edge cases: before first timestamp or after last timestamp
+        if current_timestamp <= timestamps[0]:
+            return action_data[0].copy()
+        if current_timestamp >= timestamps[-1]:
+            return action_data[-1].copy()
+
+        # Find bracketing indices for interpolation
+        idx_after = int(np.searchsorted(timestamps, current_timestamp, side='left'))
+        idx_before = idx_after - 1
+
+        # Linear interpolation between bracketing actions
+        t_before, t_after = timestamps[idx_before], timestamps[idx_after]
+        alpha = (current_timestamp - t_before) / (t_after - t_before)
+
+        action_before = action_data[idx_before]
+        action_after = action_data[idx_after]
+
+        interpolated_action = action_before + alpha * (action_after - action_before)
+
+        return interpolated_action.copy()
 
     def _get_obs(self):
         """Get the current observation from the environment."""
