@@ -76,7 +76,7 @@ class Z1TeleopEnv(Z1BaseEnv):
         Returns:
             A numpy array in the specified render mode format (usually RGB) or None for the debug mode.
         """
-        super().render(mode, debug)
+        return super().render(mode, debug)
 
     def close(self):
         """Close the simulation and clean up the environment.
