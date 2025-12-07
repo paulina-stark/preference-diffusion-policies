@@ -48,7 +48,6 @@ class Z1ReplayEnv(Z1BaseEnv):
         )
 
         self._action_data: dict[int, tuple[np.ndarray, np.ndarray, bool]] = self._dont_double_open_hook(raw_action_data)
-        self._action_data = self._move_eef_down_slightly_when_closing_hook(self._action_data)
 
         self._action_data = {
             id: (data[0], data[1] / timestamp_speedup_factor, data[2]) for id, data in self._action_data.items()
@@ -100,7 +99,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         z1_base_tform_gripping_pose = Pose3(
             x=z1_base_tform_gripping_pose_numpy[0],
             y=z1_base_tform_gripping_pose_numpy[1],
-            z=z1_base_tform_gripping_pose_numpy[2],
+            z=z1_base_tform_gripping_pose_numpy[2] + 0.04,
             rx=z1_base_tform_gripping_pose_rotation[0],
             ry=z1_base_tform_gripping_pose_rotation[1],
             rz=z1_base_tform_gripping_pose_rotation[2],
@@ -306,33 +305,5 @@ class Z1ReplayEnv(Z1BaseEnv):
                 print(
                     f"WARNING: for episode {k}, the hook was neither opened nor closed! This episode should be skipped in processing."
                 )
-            ret_dict[k] = angles, timestamps, episode_contains_gripping_motion
-        return ret_dict
-
-    def _move_eef_down_slightly_when_closing_hook(
-        self,
-        arm_movement_data: dict[int, tuple[np.ndarray, np.ndarray, bool]],
-    ) -> dict[int, tuple[np.ndarray, np.ndarray, bool]]:
-        """Move the arm down slightly when closing the gripper and up when opening it.
-
-        Args:
-            arm_movement_data: A mapping from episode ids to the Z1 trajectory data recording.
-
-        Returns:
-            A mapping from episode ids to the Z1 trajectory data recording, but altered in the above stated way.
-        """
-        joint_id_to_move = 3
-        angle_to_move_by_rad = np.radians(20)
-        step_blur_kernel_size = 2
-
-        ret_dict = {}
-        for k, v in arm_movement_data.items():
-            angles, timestamps, episode_contains_gripping_motion = v
-            mask = angles[:, -1] != 0
-            angle_adaptation = np.zeros_like(angles[:, joint_id_to_move])
-            angle_adaptation[mask] += angle_to_move_by_rad
-            kernel = np.ones(step_blur_kernel_size) / step_blur_kernel_size
-            angle_adaptation_blurred = np.convolve(angle_adaptation, kernel, mode="same")
-            angles[:, joint_id_to_move] += angle_adaptation_blurred
             ret_dict[k] = angles, timestamps, episode_contains_gripping_motion
         return ret_dict
