@@ -26,6 +26,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         normalize_timestamps: bool = True,
         num_episodes: int | None = None,
         randomize_visuals: bool = False,
+        episode_id: int | None = None,
     ):
         """Initialize the replay environment with a trajectory file.
 
@@ -36,8 +37,14 @@ class Z1ReplayEnv(Z1BaseEnv):
             timestamp_speedup_factor: A factor to speed up (>1) or slow down (<1) the playback of the recorded trajectories.
             normalize_timestamps: If True, the timestamps are normalized to start at 0 for each episode.
             num_episodes: The number of episodes to load from the zarr file. If None, all episodes are loaded.
+            randomize_visuals: If True, randomize visual aspects of the environment.
+            episode_id: If specified, the environment will start at this episode ID on first reset.
         """
         super().__init__(nstep=nstep, render_mode=render_mode, randomize_visuals=randomize_visuals)
+
+        # Set the initial episode ID if specified (before loading data)
+        if episode_id is not None:
+            self._episode_id = episode_id - 1  # -1 because reset() will increment it
 
         raw_action_data = self._load_episode_ids_to_actions_and_timestamps_from_zarr_datastore(
             zarr_file_path=zarr_file_path,
@@ -171,7 +178,7 @@ class Z1ReplayEnv(Z1BaseEnv):
             return action_data[-1].copy()
 
         # Find bracketing indices for interpolation
-        idx_after = int(np.searchsorted(timestamps, current_timestamp, side='left'))
+        idx_after = int(np.searchsorted(timestamps, current_timestamp, side="left"))
         idx_before = idx_after - 1
 
         # Linear interpolation between bracketing actions

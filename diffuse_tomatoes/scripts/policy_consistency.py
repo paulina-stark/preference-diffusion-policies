@@ -8,186 +8,20 @@ This script has two modes:
 
 import json
 import os
-import time
 from importlib import import_module
-from pathlib import Path
 
 import click
 import gymnasium as gym
-import mujoco
 import numpy as np
-import torch
 import yaml
 import zarr
-from diffusion_policy.codecs.imagecodecs_numcodecs import JpegXl, register_codecs
-from diffusion_policy.common.replay_buffer import ReplayBuffer
-from gymnasium.wrappers import TimeLimit
-from gymnasium.wrappers.rendering import RecordVideo
+from diffusion_policy.codecs.imagecodecs_numcodecs import register_codecs
 
 from diffuse_tomatoes.common.env_state import EnvState
 from diffuse_tomatoes.policies.base_policy import BasePolicy
+from diffuse_tomatoes.runner.rollout_runner import rollout_runner
 
 register_codecs()
-
-
-def _is_image_array(arr: np.ndarray) -> bool:
-    """Check if array is an image."""
-    if not isinstance(arr, np.ndarray):
-        return False
-    if arr.dtype != np.uint8:
-        return False
-    if arr.ndim == 2:
-        return True
-    if arr.ndim == 3 and arr.shape[-1] in (1, 3, 4):
-        return True
-    if arr.ndim == 4 and arr.shape[-1] in (1, 3, 4):
-        return True
-    return False
-
-
-def _build_compressors_from_episode(data_dict: dict) -> dict:
-    """Build compressors for zarr storage based on data types."""
-    threads = max(1, (os.cpu_count() or 2) // 2)
-    comp = {}
-    for k, v in data_dict.items():
-        comp[k] = JpegXl(level=99, numthreads=threads) if _is_image_array(v) else "disk"
-    return comp
-
-
-def record_episode(
-    policy_class: str,
-    policy_config: dict,
-    env_class: str,
-    env_config: dict,
-    device: str,
-    output_path: str,
-    control_frequency: float = 30.0,
-    time_limit_s: float = 15.0,
-    episode_id: int | None = None,
-    render: bool = False,
-):
-    """Record a full episode with all observations for later replay.
-
-    Args:
-        policy_class: Fully qualified policy class name
-        policy_config: Policy configuration dict
-        env_class: Fully qualified environment class name
-        env_config: Environment configuration dict
-        device: Device to run policy on
-        output_path: Path to save recorded episode
-        control_frequency: Control frequency in Hz
-        time_limit_s: Episode time limit in seconds
-        episode_id: Episode ID to record (for replay envs, resets to this episode)
-        render: Whether to render during recording
-    """
-    print("=== Recording Initial Episode ===")
-
-    # Load policy
-    policy_module, policy_cls = policy_class.rsplit(":", 1)
-    policy: BasePolicy = getattr(import_module(policy_module), policy_cls)(**policy_config)
-    policy.to(device)
-
-    # Load environment
-    env_module, env_cls = env_class.rsplit(":", 1)
-    base_env: gym.Env = getattr(import_module(env_module), env_cls)(render_mode="rgb_array", **env_config)
-
-    # Calculate control parameters
-    sim_timestep = base_env.sim_timestep
-    sim_substeps = max(1, int(round((1.0 / control_frequency) / sim_timestep)))
-    actual_control_dt = sim_substeps * sim_timestep
-    actual_control_frequency = 1.0 / actual_control_dt
-
-    print(f"Control frequency: {actual_control_frequency:.2f} Hz")
-
-    # Set up environment
-    env = base_env
-    if time_limit_s is not None:
-        max_episode_steps = int(time_limit_s * actual_control_frequency)
-        env = TimeLimit(env, max_episode_steps=max_episode_steps)
-        print(f"Episode steps limit: {max_episode_steps}")
-
-    base_env.set_nstep(sim_substeps)
-
-    # Set episode ID if specified (for replay environments)
-    if episode_id is not None:
-        print(f"Setting episode ID to {episode_id}")
-        base_env._episode_id = episode_id - 1  # -1 because reset() increments it
-
-    # Reset and run episode
-    obs, _ = env.reset()
-
-    # Verify the episode ID was set correctly
-    if episode_id is not None:
-        actual_episode_id = base_env._episode_id
-        print(f"After reset, episode ID is: {actual_episode_id} (expected: {episode_id})")
-        if actual_episode_id != episode_id:
-            print(f"WARNING: Episode ID mismatch! Expected {episode_id}, got {actual_episode_id}")
-
-    # Capture the complete initial environment state for consistency testing
-    initial_state = EnvState.from_env(base_env, include_visual=True)
-
-    # Record all observations and actions
-    episode_data = {k: [] for k in obs.keys()}
-    episode_data["action"] = []
-    episode_data["action.robot0_joints_pos"] = []
-
-    step_idx = 0
-    terminated = False
-    truncated = False
-
-    print("Running episode...")
-    while not (terminated or truncated):
-        if render:
-            base_env.render(debug=True)
-
-        action = policy(obs)
-        next_obs, reward, terminated, truncated, info = env.step(action)
-
-        # Record action
-        episode_data["action"].append(np.array(action, dtype=np.float32))
-        episode_data["action.robot0_joints_pos"].append(np.array(action, dtype=np.float32))
-
-        # Record observations
-        for k in obs.keys():
-            v = obs[k]
-            if isinstance(v, np.ndarray) and v.dtype == np.uint8:
-                episode_data[k].append(v.copy())
-            else:
-                episode_data[k].append(np.array(v, copy=True))
-
-        obs = next_obs
-        step_idx += 1
-
-    print(f"Episode finished after {step_idx} steps")
-
-    # Save to zarr
-    print(f"Saving episode to {output_path}...")
-    data_dict = {k: np.stack(v, axis=0) for k, v in episode_data.items()}
-    compressors = _build_compressors_from_episode(data_dict)
-
-    replay_buffer = ReplayBuffer.create_empty_zarr(storage=zarr.MemoryStore())
-    replay_buffer.add_episode(data_dict, compressors=compressors)
-
-    os.makedirs(Path(output_path).parent, exist_ok=True)
-    with zarr.ZipStore(output_path, mode="w") as zip_store:
-        replay_buffer.save_to_store(store=zip_store, compressors=compressors)
-
-        # Save initial state in a separate group for consistency testing
-        root = zarr.open(zip_store, mode="a")
-        if "consistency_meta" in root:
-            del root["consistency_meta"]
-        meta_group = root.create_group("consistency_meta")
-
-        # Save all state data using EnvState
-        state_dict = initial_state.to_dict()
-        for key, value in state_dict.items():
-            meta_group.create_dataset(key, data=value)
-
-    env.close()
-    print(f"  Episode saved to {output_path}")
-    print(f"  Total steps: {step_idx}")
-    print(f"  Initial state saved (qpos: {initial_state.qpos.shape}, qvel: {initial_state.qvel.shape})")
-    print(f"  Attachment states saved for {len(initial_state.attachments)} branches")
 
 
 def test_consistency_from_step(
@@ -201,7 +35,7 @@ def test_consistency_from_step(
     num_rollouts: int,
     rollout_steps: int,
     output_dir: str,
-    control_frequency: float = 30.0,
+    desired_control_frequency: float = 60.0,
     save_videos: bool = True,
 ):
     """Test policy consistency by rolling out multiple times from a captured step.
@@ -217,7 +51,7 @@ def test_consistency_from_step(
         num_rollouts: Number of rollout repetitions
         rollout_steps: Number of steps per rollout
         output_dir: Directory to save results
-        control_frequency: Control frequency in Hz
+        desired_control_frequency: Control frequency in Hz
         save_videos: Whether to save videos of rollouts
     """
     print("\n=== Testing Policy Consistency ===")
@@ -226,10 +60,26 @@ def test_consistency_from_step(
     # Load recorded episode
     with zarr.ZipStore(zarr_path, mode="r") as zip_store:
         root = zarr.open(zip_store, mode="r")
-        data_group = root["data"]  # ReplayBuffer stores data under 'data' group
+
+        # ReplayBuffer stores data under 'data' group
+        data_group = root["data"]
+
+        # ReplayBuffer stores episodes with episode indices in 'meta/episode_ends'
+        # For a single episode recording, we want episode 0
+        episode_ends = root["meta"]["episode_ends"][:]
+        if len(episode_ends) == 0:
+            raise ValueError(
+                f"No episodes found in {zarr_path}. "
+                "The file may have been created with the old record_episode function. "
+                "Please re-record using the updated script."
+            )
+        episode_start = 0
+        episode_end = int(episode_ends[0])  # First episode
+
+        # Load all data for the first episode
         episode_data = {}
         for key in data_group.keys():
-            episode_data[key] = data_group[key][:]  # Load all timesteps
+            episode_data[key] = data_group[key][episode_start:episode_end]
 
         # Load initial state from consistency_meta group
         meta_group = root["consistency_meta"]
@@ -237,7 +87,9 @@ def test_consistency_from_step(
         initial_state = EnvState.from_dict(state_dict)
 
     attachment_summary = {k: v["attached"] for k, v in initial_state.attachments.items()}
-    print(f"Loaded initial MuJoCo state (qpos shape: {initial_state.qpos.shape}, qvel shape: {initial_state.qvel.shape})")
+    print(
+        f"Loaded initial MuJoCo state (qpos shape: {initial_state.qpos.shape}, qvel shape: {initial_state.qvel.shape})"
+    )
     print(f"Loaded attachment states for {len(initial_state.attachments)} branches: {attachment_summary}")
 
     total_steps = len(episode_data["action"])
@@ -254,7 +106,7 @@ def test_consistency_from_step(
 
     # Calculate control parameters
     sim_timestep = 0.002  # Default, will be updated from env
-    sim_substeps = max(1, int(round((1.0 / control_frequency) / sim_timestep)))
+    sim_substeps = max(1, int(round((1.0 / desired_control_frequency) / sim_timestep)))
     actual_control_dt = sim_substeps * sim_timestep
     actual_control_frequency = 1.0 / actual_control_dt
 
@@ -488,12 +340,11 @@ def cli():
 @click.option("--policy-class", type=str, required=True, help="Policy class (module:ClassName)")
 @click.option("--policy-config", type=str, required=True, help="Policy config as YAML string")
 @click.option("--env-class", type=str, required=True, help="Environment class (module:ClassName)")
-@click.option("--env-config", type=str, default="{}", help="Environment config as YAML string")
+@click.option("--env-config", type=str, default="{}", help="Environment config as YAML string (include 'episode_id' here for replay envs)")
 @click.option("--device", type=str, default="cuda", help="Device (cpu/cuda)")
-@click.option("--output", type=str, required=True, help="Output zarr file path")
-@click.option("--control-frequency", type=float, default=30.0, help="Control frequency (Hz)")
+@click.option("--output-path", type=str, required=True, help="Output zarr file path")
+@click.option("--desired-control-frequency", type=float, default=30.0, help="Control frequency (Hz)")
 @click.option("--time-limit", type=float, default=15.0, help="Episode time limit (seconds)")
-@click.option("--episode-id", type=int, default=None, help="Episode ID to record (for replay envs)")
 @click.option("--render/--no-render", default=False, help="Render during recording")
 def record(
     policy_class: str,
@@ -501,27 +352,33 @@ def record(
     env_class: str,
     env_config: str,
     device: str,
-    output: str,
-    control_frequency: float,
+    output_path: str,
+    desired_control_frequency: float,
     time_limit: float,
-    episode_id: int,
     render: bool,
 ):
     """Record an initial episode for consistency testing."""
-    policy_cfg = yaml.safe_load(policy_config)
-    env_cfg = yaml.safe_load(env_config)
+    print("=== Recording Initial Episode ===")
 
-    record_episode(
+    rollout_runner(
+        desired_control_frequency=desired_control_frequency,
+        render_frequency=desired_control_frequency if render else 0.0,
         policy_class=policy_class,
-        policy_config=policy_cfg,
+        policy_config=policy_config,
         env_class=env_class,
-        env_config=env_cfg,
+        env_config=env_config,
         device=device,
-        output_path=output,
-        control_frequency=control_frequency,
-        time_limit_s=time_limit,
-        episode_id=episode_id,
         render=render,
+        record=True,
+        output_path=output_path,
+        obs_to_record=None,
+        real_time=False,
+        record_video=False,
+        time_limit_s=time_limit,
+        run_benchmark=False,
+        benchmark_results_path=None,
+        save_initial_state=True,
+        num_episodes=1,
     )
 
 
@@ -536,7 +393,7 @@ def record(
 @click.option("--num-rollouts", type=int, default=10, help="Number of rollout repetitions")
 @click.option("--rollout-steps", type=int, default=30, help="Steps per rollout")
 @click.option("--output-dir", type=str, required=True, help="Output directory for results")
-@click.option("--control-frequency", type=float, default=30.0, help="Control frequency (Hz)")
+@click.option("--desired-control-frequency", type=float, default=30.0, help="Control frequency (Hz)")
 @click.option("--save-videos/--no-videos", default=True, help="Save rollout videos")
 def test(
     zarr_path: str,
@@ -549,7 +406,7 @@ def test(
     num_rollouts: int,
     rollout_steps: int,
     output_dir: str,
-    control_frequency: float,
+    desired_control_frequency: float,
     save_videos: bool,
 ):
     """Test policy consistency from a captured step."""
@@ -567,7 +424,7 @@ def test(
         num_rollouts=num_rollouts,
         rollout_steps=rollout_steps,
         output_dir=output_dir,
-        control_frequency=control_frequency,
+        desired_control_frequency=desired_control_frequency,
         save_videos=save_videos,
     )
 

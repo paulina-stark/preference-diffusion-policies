@@ -15,6 +15,7 @@ from diffusion_policy.common.replay_buffer import ReplayBuffer
 from gymnasium.wrappers import TimeLimit
 from gymnasium.wrappers.rendering import RecordVideo
 
+from diffuse_tomatoes.common.env_state import EnvState
 from diffuse_tomatoes.policies.base_policy import BasePolicy
 from diffuse_tomatoes.runner import event_tracker
 
@@ -64,6 +65,8 @@ def rollout_runner(
     benchmark_results_path: str | None = None,
     split_by_success: bool = False,
     split_output_dir: str | None = None,
+    save_initial_state: bool = False,
+    num_episodes: int | None = None,
 ):
     """Runs a policy in a specified environment, allowing for real-time control and rendering.
 
@@ -86,6 +89,8 @@ def rollout_runner(
         benchmark_results_path: If running benchmark, path to save results.
         split_by_success: If True, split recorded episodes into successful and failed datasets.
         split_output_dir: Directory to save split datasets (creates successful.zarr.zip and failed.zarr.zip).
+        save_initial_state: If True, save the initial environment state to a 'consistency_meta' group for policy consistency testing.
+        num_episodes: If not None, exit after completing this many episodes. If None, run continuously until interrupted.
     """
     policy_module, policy_class = policy_class.rsplit(":", 1)
     policy_config = yaml.safe_load(policy_config)
@@ -142,6 +147,12 @@ def rollout_runner(
     # Enable event tracking if either benchmarking or splitting by success
     track_events = run_benchmark or split_by_success
     tracker = event_tracker.BenchmarkTracker(env, run_benchmark=track_events)
+    # Capture initial state if requested (for policy consistency testing)
+    initial_state = None
+    if save_initial_state:
+        initial_state = EnvState.from_env(base_env, include_visual=True)
+
+    tracker = event_tracker.BenchmarkTracker(env, run_benchmark=run_benchmark)
 
     selected_keys = [k for k in obs.keys() if (obs_to_record_list is None or k in obs_to_record_list)]
     episode = {k: [] for k in selected_keys}
@@ -149,6 +160,7 @@ def rollout_runner(
     episode["action.robot0_joints_pos"] = []
 
     step_idx = 0
+    episode_count = 0
     t0 = time.perf_counter()
     last_warn = t0
 
@@ -198,6 +210,13 @@ def rollout_runner(
                         if is_successful:
                             replay_buffer.add_episode(data_dict, compressors=compressors)
 
+                episode_count += 1
+
+                # Exit if we've completed the requested number of episodes
+                if num_episodes is not None and episode_count >= num_episodes:
+                    print(f"Completed {episode_count} episode(s) after {step_idx} steps. Exiting.")
+                    break
+
                 episode = {k: [] for k in selected_keys}
                 episode["action"] = []
                 episode["action.robot0_joints_pos"] = []
@@ -231,6 +250,11 @@ def rollout_runner(
 
     except KeyboardInterrupt:
         print("Shutting down.")
+        # Save any remaining episode data on keyboard interrupt
+        if record and episode["action"]:
+            data_dict = {k: np.stack(v, axis=0) for k, v in episode.items()}
+            compressors = _build_compressors_from_episode(data_dict)
+            replay_buffer.add_episode(data_dict, compressors=compressors)
     finally:
         if run_benchmark and benchmark_results_path is not None:
             os.makedirs(Path(benchmark_results_path).parent, exist_ok=True)
@@ -263,4 +287,24 @@ def rollout_runner(
             os.makedirs(Path(output_path).parent, exist_ok=True)
             with zarr.ZipStore(output_path, mode="w") as zip_store:
                 replay_buffer.save_to_store(store=zip_store, compressors=compressors)
-        env.close()
+
+                # Save initial state if requested (for policy consistency testing)
+                if save_initial_state and initial_state is not None:
+                    root = zarr.open(zip_store, mode="a")
+                    if "consistency_meta" in root:
+                        del root["consistency_meta"]
+                    meta_group = root.create_group("consistency_meta")
+
+                    # Save all state data using EnvState
+                    state_dict = initial_state.to_dict()
+                    for key, value in state_dict.items():
+                        meta_group.create_dataset(key, data=value)
+
+                    print(f"  Initial state saved (qpos: {initial_state.qpos.shape}, qvel: {initial_state.qvel.shape})")
+                    print(f"  Attachment states saved for {len(initial_state.attachments)} branches")
+        print("Closing environment...")
+        try:
+            env.close()
+            print("Environment closed successfully.")
+        except Exception as e:
+            print(f"Warning: Error closing environment: {e}")
