@@ -1,0 +1,128 @@
+defaults:
+  - _self_
+  - task: umi_joints_control_dual_camera
+  - policy: diffusion_unet_timm_flow_policy
+
+name: train_diffusion_with_unlearning
+_target_: workspace.train_diffusion_with_unlearning_workspace.TrainDiffusionWithUnlearning
+
+task_name: ${task.name}
+shape_meta: ${task.shape_meta}
+exp_name: "default"
+
+n_action_steps: 8
+
+policy:
+  robust_loss_type: "mse"  # Options: "mse", "geman_mcclure" / "gm", "welsch" / "w"
+  robust_loss_c: 0.15      # Scale parameter (0.10-0.25 recommended)
+  obs_encoder:
+    model_name: 'vit_base_patch16_dinov3.lvd1689m'
+
+ema:
+  _target_: diffusion_policy.model.diffusion.ema_model.EMAModel
+  update_after_step: 0
+  inv_gamma: 1.0
+  power: 0.75
+  min_value: 0.0
+  max_value: 0.9999
+
+dataloader:
+  batch_size: 64
+  num_workers: 8
+  shuffle: True
+  pin_memory: True
+  persistent_workers: True
+
+val_dataloader:
+  batch_size: 64
+  num_workers: 8
+  shuffle: False
+  pin_memory: True
+  persistent_workers: True
+
+# dataloader:
+#   batch_size: 64
+#   num_workers: 16
+#   shuffle: True
+#   pin_memory: True
+#   persistent_workers: True
+
+# val_dataloader:
+#   batch_size: 64
+#   num_workers: 16
+#   shuffle: False
+#   pin_memory: True
+#   persistent_workers: True
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _convert_: all
+  lr: 3.0e-4
+  betas: [0.95, 0.999]
+  eps: 1.0e-8
+  weight_decay: 1.0e-6
+
+training:
+  device: "cuda:0"
+  mixed_precision: 'bf16' # 'no', 'bf16', 'fp16', 'fp8'
+  seed: 42
+  debug: False
+  resume: False
+  finetune_checkpoint_path: /mnt/lustre/work/martius/mot507/diffuse_tomatoes/local/checkpoints/2025.12.09-14.25.03_train_diffusion_unet_timm_umi_diffuse_tomatoes_2025.12.07_filtered_v3_bigger.ckpt
+  # unlearning
+  unlearning:
+    enabled: true
+    strength: 1.0
+  # optimization
+  lr_scheduler: cosine
+  lr_warmup_steps: 2000
+  num_epochs: 120
+  gradient_accumulate_every: 1
+  # EMA destroys performance when used with BatchNorm
+  # replace BatchNorm with GroupNorm.
+  use_ema: True
+  freeze_encoder: False
+  # training loop control
+  # in epochs
+  rollout_every: 10
+  checkpoint_every: 10
+  val_every: 1
+  sample_every: 5
+  # steps per epoch
+  max_train_steps: null
+  max_val_steps: null
+  # misc
+  tqdm_interval_sec: 1.0
+
+logging:
+  project: umi
+  resume: False
+  mode: online
+  name: ${now:%Y.%m.%d-%H.%M.%S}_${name}_${task_name}
+  tags: ["${name}", "${task_name}", "${exp_name}"]
+  id: null
+  group: null
+
+checkpoint:
+  topk:
+    monitor_key: train_loss
+    mode: min
+    k: 20
+    format_str: 'epoch={epoch:04d}-train_loss={train_loss:.3f}.ckpt'
+  save_last_ckpt: True
+  save_last_snapshot: False
+
+multi_run:
+  run_dir: data/outputs/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+  wandb_name_base: ${now:%Y.%m.%d-%H.%M.%S}_${name}_${task_name}
+
+hydra:
+  searchpath:
+    - file:///mnt/code/external/polybot/thirdparty/universal_manipulation_interface/diffusion_policy/config
+  job:
+    override_dirname: ${name}
+  run:
+    dir: /mnt/code/data/outputs/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+  sweep:
+    dir: /mnt/code/data/outputs/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+    subdir: ${hydra.job.num}

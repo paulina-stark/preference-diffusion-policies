@@ -114,7 +114,8 @@ def rollout_runner(
 
     env = base_env
     if record_video:
-        env = RecordVideo(env, video_folder=".", episode_trigger=lambda x: True)
+        video_dir = benchmark_results_path if benchmark_results_path else "."
+        env = RecordVideo(env, video_folder=video_dir, episode_trigger=lambda x: True)
     if time_limit_s is not None:
         max_episode_steps = int(time_limit_s * actual_control_frequency)
         env = TimeLimit(env, max_episode_steps=max_episode_steps)
@@ -152,12 +153,17 @@ def rollout_runner(
     if save_initial_state:
         initial_state = EnvState.from_env(base_env, include_visual=True)
 
-    tracker = event_tracker.BenchmarkTracker(env, run_benchmark=run_benchmark)
-
     selected_keys = [k for k in obs.keys() if (obs_to_record_list is None or k in obs_to_record_list)]
     episode = {k: [] for k in selected_keys}
     episode["action"] = []
     episode["action.robot0_joints_pos"] = []
+
+    # Track gripper state and capture points for consistency testing
+    gripper_close_step = None
+    gripper_threshold = 0.03
+    capture_states = {}  # step -> EnvState mapping
+    capture_interval = 5  # Save every 5th step
+    capture_lookback = 100  # Save 100 steps before gripper close
 
     step_idx = 0
     episode_count = 0
@@ -186,17 +192,33 @@ def rollout_runner(
 
             tracker.update()
 
+            # Detect gripper close and save capture states (for consistency testing)
+            if save_initial_state and gripper_close_step is None:
+                gripper_pos = actions[-1]  # Last joint is gripper
+                if gripper_pos < gripper_threshold:
+                    gripper_close_step = step_idx
+                    print(f"  Gripper closed detected at step {gripper_close_step}")
+
+                # Save env state every 5 steps (we'll filter later to keep only relevant ones)
+                if step_idx % capture_interval == 0:
+                    capture_states[step_idx] = EnvState.from_env(base_env, include_visual=True)
+
             if terminated or truncated:
+                # Check success BEFORE finalizing (which resets the state)
+                is_successful = (
+                    tracker._state["peduncle_in_crate"] and not tracker._state["contact_other_peduncle"]
+                )
+                print("tracker state:", tracker._state)
+
+                # Finalize benchmark after checking state
+                tracker.finalize_benchmark()
+
                 if record and episode["action"]:
                     data_dict = {k: np.stack(v, axis=0) for k, v in episode.items()}
                     compressors = _build_compressors_from_episode(data_dict)
 
                     if split_by_success:
-                        # Check success based on tracker state
-                        print("tracker state:", tracker._state)
-                        is_successful = (
-                            tracker._state["peduncle_in_crate"] and not tracker._state["contact_other_peduncle"]
-                        )
+                        # Use the success flag captured before finalize
                         if is_successful:
                             successful_buffer.add_episode(data_dict, compressors=compressors)
                             print("Episode saved to successful buffer.")
@@ -204,11 +226,8 @@ def rollout_runner(
                             failed_buffer.add_episode(data_dict, compressors=compressors)
                             print("Episode saved to failed buffer.")
                     else:
-                        is_successful = (
-                            tracker._state["peduncle_in_crate"] and not tracker._state["contact_other_peduncle"]
-                        )
-                        if is_successful:
-                            replay_buffer.add_episode(data_dict, compressors=compressors)
+                        # Always add episode to replay buffer, regardless of success
+                        replay_buffer.add_episode(data_dict, compressors=compressors)
 
                 episode_count += 1
 
@@ -223,8 +242,6 @@ def rollout_runner(
 
                 obs, info = env.reset()
                 policy.reset()
-
-                tracker.finalize_benchmark()
 
                 if "exit" in info:
                     print("Environment requested exit, ending the run now.")
@@ -257,7 +274,7 @@ def rollout_runner(
             replay_buffer.add_episode(data_dict, compressors=compressors)
     finally:
         if run_benchmark and benchmark_results_path is not None:
-            os.makedirs(Path(benchmark_results_path).parent, exist_ok=True)
+            os.makedirs(benchmark_results_path, exist_ok=True)
             results_file = os.path.join(benchmark_results_path, "results.json")
             with open(results_file, "w") as f:
                 json.dump(tracker.get_results(), f, indent=2)
@@ -286,19 +303,50 @@ def rollout_runner(
             print("Saving recorded rollouts...")
             os.makedirs(Path(output_path).parent, exist_ok=True)
             with zarr.ZipStore(output_path, mode="w") as zip_store:
-                replay_buffer.save_to_store(store=zip_store, compressors=compressors)
+                replay_buffer.save_to_store(store=zip_store)
 
-                # Save initial state if requested (for policy consistency testing)
+                # Save consistency testing metadata if requested
                 if save_initial_state and initial_state is not None:
                     root = zarr.open(zip_store, mode="a")
                     if "consistency_meta" in root:
                         del root["consistency_meta"]
                     meta_group = root.create_group("consistency_meta")
 
-                    # Save all state data using EnvState
+                    # Save initial state
                     state_dict = initial_state.to_dict()
                     for key, value in state_dict.items():
-                        meta_group.create_dataset(key, data=value)
+                        meta_group.create_dataset(f"initial_state/{key}", data=value)
+
+                    # Save gripper close step
+                    if gripper_close_step is not None:
+                        meta_group.attrs["gripper_close_step"] = int(gripper_close_step)
+                        print(f"  Gripper close step: {gripper_close_step}")
+
+                        # Filter and save capture states (100 steps before to gripper close, every 5 steps)
+                        min_step = max(0, gripper_close_step - capture_lookback)
+                        max_step = gripper_close_step
+
+                        capture_group = meta_group.create_group("capture_states")
+                        saved_count = 0
+                        for step, state in capture_states.items():
+                            if min_step <= step <= max_step:
+                                step_group = capture_group.create_group(f"step_{step}")
+                                step_state_dict = state.to_dict()
+                                for key, value in step_state_dict.items():
+                                    step_group.create_dataset(key, data=value)
+                                saved_count += 1
+
+                        print(f"  Saved {saved_count} capture states (steps {min_step}-{max_step}, interval={capture_interval})")
+                    else:
+                        print(f"  Warning: Gripper never closed, no capture states saved")
+
+                    # Save success flag from benchmark
+                    if run_benchmark:
+                        results = tracker.get_results()
+                        if results and len(results) > 0:
+                            is_successful = results[0].get("peduncle_in_crate", False)
+                            meta_group.attrs["success"] = bool(is_successful)
+                            print(f"  Episode success: {is_successful}")
 
                     print(f"  Initial state saved (qpos: {initial_state.qpos.shape}, qvel: {initial_state.qvel.shape})")
                     print(f"  Attachment states saved for {len(initial_state.attachments)} branches")

@@ -27,6 +27,8 @@ class Z1ReplayEnv(Z1BaseEnv):
         num_episodes: int | None = None,
         randomize_visuals: bool = False,
         episode_id: int | None = None,
+        position_noise_scale: float = 0.0,
+        provide_next_action: bool = True,
     ):
         """Initialize the replay environment with a trajectory file.
 
@@ -39,8 +41,13 @@ class Z1ReplayEnv(Z1BaseEnv):
             num_episodes: The number of episodes to load from the zarr file. If None, all episodes are loaded.
             randomize_visuals: If True, randomize visual aspects of the environment.
             episode_id: If specified, the environment will start at this episode ID on first reset.
+            position_noise_scale: Vary the vertical position and the orientation of the target peduncle.
+            provide_next_action: If True, include 'next_action' in observations (for replay mode). Set to False for policy evaluation.
         """
         super().__init__(nstep=nstep, render_mode=render_mode, randomize_visuals=randomize_visuals)
+
+        self._position_noise_scale = position_noise_scale
+        self._provide_next_action = provide_next_action
 
         # Set the initial episode ID if specified (before loading data)
         if episode_id is not None:
@@ -103,6 +110,7 @@ class Z1ReplayEnv(Z1BaseEnv):
         z1_base_tform_gripping_pose_rotation = Rotation.from_quat(
             z1_base_tform_gripping_pose_numpy[3:7], scalar_first=True
         ).as_quat(scalar_first=False)
+
         z1_base_tform_gripping_pose = Pose3(
             x=z1_base_tform_gripping_pose_numpy[0],
             y=z1_base_tform_gripping_pose_numpy[1],
@@ -112,7 +120,25 @@ class Z1ReplayEnv(Z1BaseEnv):
             rz=z1_base_tform_gripping_pose_rotation[2],
             w=z1_base_tform_gripping_pose_rotation[3],
         )
-        self._set_pillar_and_branches_target_poses(z1_base_tform_gripping_pose)
+
+        # Generate noise values for position (x, y at half scale of z)
+        # Use a separate RNG for noise so it doesn't depend on the seed
+        x_noise = 0.0
+        y_noise = 0.0
+        z_noise = 0.0
+        if self._position_noise_scale > 0:
+            noise_rng = np.random.RandomState()
+            x_noise = noise_rng.uniform(-self._position_noise_scale * 0.5, self._position_noise_scale * 0.5)
+            y_noise = noise_rng.uniform(-self._position_noise_scale * 0.5, self._position_noise_scale * 0.5)
+            z_noise = noise_rng.uniform(-self._position_noise_scale, self._position_noise_scale)
+
+        # Pass noise parameters to be applied only to the target peduncle
+        self._set_pillar_and_branches_target_poses(
+            z1_base_tform_gripping_pose,
+            target_peduncle_x_noise=x_noise,
+            target_peduncle_y_noise=y_noise,
+            target_peduncle_z_noise=z_noise,
+        )
         obs = self._get_obs()
         return obs, info
 
@@ -145,7 +171,8 @@ class Z1ReplayEnv(Z1BaseEnv):
                 print("Not successfully harvested in episodes:", not_successful)
 
         obs, reward, terminated, truncated, info = super().step(action)
-        if "next_action" not in obs:
+        # Only check for next_action if we're providing it (replay mode)
+        if self._provide_next_action and "next_action" not in obs:
             terminated = True
         return obs, reward, terminated, truncated, info
 
@@ -195,6 +222,11 @@ class Z1ReplayEnv(Z1BaseEnv):
     def _get_obs(self):
         """Get the current observation from the environment."""
         obs = super()._get_obs()
+
+        # Only add next_action if configured to do so (for replay mode)
+        if not self._provide_next_action:
+            return obs
+
         current_timestamp = self.data.time
 
         joint_angle_data, timestamps, episode_contains_gripping_motion = self._action_data[self._episode_id]

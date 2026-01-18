@@ -1,6 +1,11 @@
 __pycache__/
 .venv/
 .vscode/
+local/
 *.egg-info/
 *.pyc
 external/polybot
+*.zarr
+*.json
+*.mp4
+*.npz

@@ -25,6 +25,7 @@ class DiffusionPolicy(torch.nn.Module):
         output_dir: str = "output",
         stitching_offset: int = 6,
         default_gripper_value: float = 0.05,
+        force_raw_model: bool = False,
     ):
         """Initialize the DiffusionPolicy with a checkpoint and output directory.
 
@@ -44,14 +45,25 @@ class DiffusionPolicy(torch.nn.Module):
         payload = torch.load(open(checkpoint, "rb"), pickle_module=dill)
         cfg = payload["cfg"]
         policy_module, policy_class = cfg._target_.rsplit(".", 1)
+        # Fix for old checkpoints that used the wrong module name
+        if policy_module == "diffusion_policy.workspace.train_diffusion_with_unlearning":
+            policy_module = "diffusion_policy.workspace.train_diffusion_with_unlearning_workspace"
         cls = getattr(import_module(policy_module), policy_class)
         workspace = cls(cfg, output_dir=output_dir)
         workspace: BaseWorkspace
+        # Strip 'module.' prefix from state dicts saved by DDP-wrapped training
+        for key in payload.get("state_dicts", {}):
+            sd = payload["state_dicts"][key]
+            if any(k.startswith("module.") for k in sd):
+                payload["state_dicts"][key] = {
+                    k[len("module."):] if k.startswith("module.") else k: v
+                    for k, v in sd.items()
+                }
         workspace.load_payload(payload, exclude_keys=["optimizer"], include_keys=None)
 
         # get policy from workspace
         self._policy = workspace.model
-        if cfg.training.use_ema:
+        if cfg.training.use_ema and not force_raw_model:
             self._policy = workspace.ema_model
 
         self._policy.eval()

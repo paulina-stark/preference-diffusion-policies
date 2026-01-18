@@ -244,9 +244,12 @@ class Z1BaseEnv(gym.Env):
         This modifies material RGBA values, switches between checker/solid textures,
         randomizes checker sizes via texrepeat, and adjusts lighting parameters.
         """
+        # Use a separate RNG for visual randomization so it doesn't depend on the seed
+        visual_rng = np.random.RandomState()
+
         # 70% chance of checker, 30% chance of solid
-        use_checker_floor = np.random.rand() < 0.7
-        use_checker_walls = np.random.rand() < 0.7
+        use_checker_floor = visual_rng.rand() < 0.7
+        use_checker_walls = visual_rng.rand() < 0.7
 
         # Choose material type (separate materials for floor and walls)
         floor_mat_name = "mat_floor_checker" if use_checker_floor else "mat_floor_solid"
@@ -257,22 +260,22 @@ class Z1BaseEnv(gym.Env):
         wall_texrepeat = np.array([3.0, 3.0])
 
         # Randomize floor and wall material colors (range 0.3 to 1.0 to avoid too dark)
-        floor_color = np.random.uniform(0.3, 1.0, size=3)
-        wall_color = np.random.uniform(0.3, 1.0, size=3)
+        floor_color = visual_rng.uniform(0.3, 1.0, size=3)
+        wall_color = visual_rng.uniform(0.3, 1.0, size=3)
 
         # Randomize light properties
         # Hue: Random color with some intensity variation
-        light_hue = np.random.uniform(0.3, 1.0, size=3)
+        light_hue = visual_rng.uniform(0.3, 1.0, size=3)
 
         # Intensity: Scale the diffuse component (range 0.3 to 0.7)
-        light_intensity = np.random.uniform(0.3, 0.7)
+        light_intensity = visual_rng.uniform(0.3, 0.7)
         light_diffuse = light_hue * light_intensity
 
         # Position: Randomize within reasonable bounds
         # Original: pos="-0.3 -1 1"
-        light_x = np.random.uniform(-0.6, 0.0)
-        light_y = np.random.uniform(-1.5, -0.5)
-        light_z = np.random.uniform(0.8, 1.2)
+        light_x = visual_rng.uniform(-0.6, 0.0)
+        light_y = visual_rng.uniform(-1.5, -0.5)
+        light_z = visual_rng.uniform(0.8, 1.2)
 
         print(f"Floor: {floor_mat_name} (texrepeat={floor_texrepeat}) with color {floor_color}")
         print(f"Walls: {wall_mat_name} (texrepeat={wall_texrepeat}) with color {wall_color}")
@@ -344,9 +347,12 @@ class Z1BaseEnv(gym.Env):
         This modifies material RGBA values, switches between checker/solid textures,
         randomizes checker sizes via texrepeat, and adjusts lighting parameters.
         """
+        # Use a separate RNG for visual randomization so it doesn't depend on the seed
+        visual_rng = np.random.RandomState()
+
         # 70% chance of checker, 30% chance of solid
-        use_checker_floor = np.random.rand() < 0.7
-        use_checker_walls = np.random.rand() < 0.7
+        use_checker_floor = visual_rng.rand() < 0.7
+        use_checker_walls = visual_rng.rand() < 0.7
 
         # Choose material type (separate materials for floor and walls)
         floor_mat_name = "mat_floor_checker" if use_checker_floor else "mat_floor_solid"
@@ -357,22 +363,22 @@ class Z1BaseEnv(gym.Env):
         wall_texrepeat = np.array([3.0, 3.0])
 
         # Randomize floor and wall material colors (range 0.3 to 1.0 to avoid too dark)
-        floor_color = np.random.uniform(0.3, 1.0, size=3)
-        wall_color = np.random.uniform(0.3, 1.0, size=3)
+        floor_color = visual_rng.uniform(0.3, 1.0, size=3)
+        wall_color = visual_rng.uniform(0.3, 1.0, size=3)
 
         # Randomize light properties
         # Hue: Random color with some intensity variation
-        light_hue = np.random.uniform(0.3, 1.0, size=3)
+        light_hue = visual_rng.uniform(0.3, 1.0, size=3)
 
         # Intensity: Scale the diffuse component (range 0.3 to 0.7)
-        light_intensity = np.random.uniform(0.3, 0.7)
+        light_intensity = visual_rng.uniform(0.3, 0.7)
         light_diffuse = light_hue * light_intensity
 
         # Position: Randomize within reasonable bounds
         # Original: pos="-0.3 -1 1"
-        light_x = np.random.uniform(-0.6, 0.0)
-        light_y = np.random.uniform(-1.5, -0.5)
-        light_z = np.random.uniform(0.8, 1.2)
+        light_x = visual_rng.uniform(-0.6, 0.0)
+        light_y = visual_rng.uniform(-1.5, -0.5)
+        light_z = visual_rng.uniform(0.8, 1.2)
 
         print(f"Floor: {floor_mat_name} (texrepeat={floor_texrepeat}) with color {floor_color}")
         print(f"Walls: {wall_mat_name} (texrepeat={wall_texrepeat}) with color {wall_color}")
@@ -685,8 +691,17 @@ class Z1BaseEnv(gym.Env):
         distance_pillar_center_axis_to_weld_point_m: float = 0.0275,
         probability_of_branch_looking_to_right_of_pillar: float = 0.5,
         branch_free_joint_initial_distance_m: float = 0.08,
+        target_peduncle_x_noise: float = 0.0,
+        target_peduncle_y_noise: float = 0.0,
+        target_peduncle_z_noise: float = 0.0,
     ):
-        """Set the pillar and branches target poses for the given gripping pose."""
+        """Set the pillar and branches target poses for the given gripping pose.
+
+        Args:
+            target_peduncle_x_noise: Horizontal x noise to apply only to the target peduncle (branch 1).
+            target_peduncle_y_noise: Horizontal y noise to apply only to the target peduncle (branch 1).
+            target_peduncle_z_noise: Vertical z noise to apply only to the target peduncle (branch 1).
+        """
 
         def set_z1_base_tform_geom_pose(geom_name: str, z1_base_tform_geom_pose: Pose3):
             geom_id = self.model.body(geom_name).id
@@ -707,9 +722,30 @@ class Z1BaseEnv(gym.Env):
             x=gripping_x_offset_m, y=gripping_z_offset_m, z=gripping_y_offset_m
         )
 
-        # Calculate the z1_base tform pillar transform.
+        # Save the unnoised z-coordinate for calculating other branches' positions
+        unnoised_target_weld_point_z = z1_base_tform_target_weld_point.z
+
+        # Calculate the z1_base tform pillar transform (using unnoised target weld point position).
         weld_point_tform_pillar_center = Pose3(y=+distance_pillar_center_axis_to_weld_point_m)
         z1_base_tform_pillar = Pose3(pos=(z1_base_tform_target_weld_point).pos) * weld_point_tform_pillar_center
+
+        # Apply noise only to the target peduncle's weld point (not affecting pillar or other branches)
+        if target_peduncle_x_noise != 0.0 or target_peduncle_y_noise != 0.0 or target_peduncle_z_noise != 0.0:
+            # Get current position
+            weld_pos = z1_base_tform_target_weld_point.pos.to_array()
+
+            # Apply position noise
+            weld_pos[0] += target_peduncle_x_noise
+            weld_pos[1] += target_peduncle_y_noise
+            weld_pos[2] += target_peduncle_z_noise
+
+            # Create noisy target weld point (keep original rotation)
+            z1_base_tform_target_weld_point = Pose3(
+                x=weld_pos[0],
+                y=weld_pos[1],
+                z=weld_pos[2],
+                rot=z1_base_tform_target_weld_point.rot,
+            )
 
         # Calculate the z1_base tform unused branches' weld point transforms (all but the first one).
         number_of_branches_to_use = np.random.randint(
@@ -729,7 +765,7 @@ class Z1BaseEnv(gym.Env):
                 else z1_base_tform_pillar.y - distance_pillar_center_axis_to_weld_point_m
             )
             z = (
-                z1_base_tform_target_weld_point.z
+                unnoised_target_weld_point_z
                 - ((i % 2) - 0.5) * 2 * (i // 2 + 1) * branch_nominal_z_distance_m
                 + (np.random.rand(1) - 0.5) * 2 * branch_position_variation_m
             )
