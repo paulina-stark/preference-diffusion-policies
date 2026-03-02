@@ -4,7 +4,6 @@ __pycache__/
 local/
 *.egg-info/
 *.pyc
-external/polybot
 *.zarr
 *.json
 *.mp4
